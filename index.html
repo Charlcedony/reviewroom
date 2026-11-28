@@ -971,9 +971,13 @@ async function load(){
   const need=notes.flatMap(n=>[n.audio_path,n.mark_path]).filter(x=>x&&(!aurls[x]||!aexp[x]||aexp[x]<Date.now()));for(const k in vurls)delete vurls[k];
   if(need.length){const {data}=await sb.storage.from("videos").createSignedUrls(need,60*60*12);(data||[]).forEach(d=>{if(d.signedUrl){aurls[d.path]=d.signedUrl;aexp[d.path]=Date.now()+60*60*11*1000}})}
   const soon=Date.now()+30*60*1000;
-  await Promise.all(videos.filter(v=>v.storage_path&&(!urls[v.id]||urls[v.id].path!==v.storage_path||urls[v.id].exp<soon)).map(async v=>{
+  await Promise.all(videos.filter(v=>v.storage_path&&!isR2(v.storage_path)&&(!urls[v.id]||urls[v.id].path!==v.storage_path||urls[v.id].exp<soon)).map(async v=>{
     const {data}=await sb.storage.from("videos").createSignedUrl(v.storage_path,60*60*12);if(data)urls[v.id]={path:v.storage_path,url:data.signedUrl,exp:Date.now()+60*60*12*1000}}));
-  await Promise.all(videos.filter(v=>v.alt_storage_path&&(!urls2[v.id]||urls2[v.id].path!==v.alt_storage_path||urls2[v.id].exp<soon)).map(async v=>{
+  {const need=videos.flatMap(v=>[v.storage_path,v.alt_storage_path]).filter(x=>isR2(x)&&!Object.values(urls).concat(Object.values(urls2)).some(u=>u.path===x&&u.exp>soon));
+   if(need.length){const m=await r2Sign(need);const exp=Date.now()+11*3600e3;
+     videos.forEach(v=>{if(isR2(v.storage_path)&&m[v.storage_path.slice(3)])urls[v.id]={path:v.storage_path,url:m[v.storage_path.slice(3)],exp};
+       if(isR2(v.alt_storage_path)&&m[v.alt_storage_path.slice(3)])urls2[v.id]={path:v.alt_storage_path,url:m[v.alt_storage_path.slice(3)],exp}})}}
+  await Promise.all(videos.filter(v=>v.alt_storage_path&&!isR2(v.alt_storage_path)&&(!urls2[v.id]||urls2[v.id].path!==v.alt_storage_path||urls2[v.id].exp<soon)).map(async v=>{
     const {data}=await sb.storage.from("videos").createSignedUrl(v.alt_storage_path,60*60*12);if(data)urls2[v.id]={path:v.alt_storage_path,url:data.signedUrl,exp:Date.now()+60*60*12*1000}}));
 }
 function openDeepLink(){
@@ -1014,7 +1018,8 @@ document.addEventListener("visibilitychange",async()=>{if(document.visibilitySta
 let pendingRender=false;
 async function filesSheet(){
   openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Manage files</h2><div class="rc-sub">Loading…</div></div><button type="button" class="iconx" id="fmX" aria-label="Close">✕</button></div>`,()=>{$("#fmX").onclick=closeSheet});
-  const {data,error}=await sb.rpc("storage_files");
+  let {data,error}=await sb.rpc("storage_files");
+  try{const rr=await fetch(R2+"/list",{headers:{Authorization:"Bearer "+await r2Token()}});if(rr.ok){const j=await rr.json();data=(data||[]).concat(j.files.map(f=>({bucket:"r2",name:"r2:"+f.name,bytes:f.bytes,created:f.created})))}}catch(e){}
   if(error||!data){$("#sheetBody .rc-sub").textContent="Couldn’t load the file list.";return}
   const mb=b=>(b/1048576).toFixed(b<1048576?2:1)+" MB";
   const vName=v=>esc(v.title)+" · "+esc(nameOf(v.client_id));
@@ -1054,6 +1059,7 @@ async function filesSheet(){
       $("#fmMsg").className="msg";$("#fmMsg").innerHTML="You’re about to delete:<br>"+s.map(x=>"• "+x.kind+" ("+mb(x.bytes)+")").join("<br>");return}
     g.disabled=true;g.textContent="Deleting…";
     try{for(const b of ["videos","shared"]){const names=s.filter(x=>x.bucket===b).map(x=>x.name);if(names.length){const {error}=await sb.storage.from(b).remove(names);if(error)throw error}}
+      await r2Delete(s.filter(x=>x.bucket==="r2").map(x=>x.name));
       for(const x of s){const f=x.fix;if(!f)continue;
         if(f.t==="ver")await sb.from("video_versions").delete().eq("id",f.id);
         else if(f.t==="alt")await sb.from("videos").update({alt_storage_path:null}).eq("id",f.id);
@@ -1066,6 +1072,7 @@ async function filesSheet(){
 async function storageMeter(){const box=$("#storeBox");if(!box||!isAdmin())return;
   const {data,error}=await sb.rpc("storage_usage");if(error||!data){box.hidden=true;return}
   const mb=data.reduce((a,x)=>a+Number(x.mb||0),0),pct=Math.min(100,mb/1024*100);
+  try{const rr=await fetch(R2+"/usage",{headers:{Authorization:"Bearer "+await r2Token()}});if(rr.ok){const j=await rr.json();const el=$("#stR2");if(el)el.textContent="Large files (Cloudflare): "+(j.used/1073741824).toFixed(2)+" GB of 8 GB"}}catch(e){}
   $("#stTxt").textContent=mb.toFixed(0)+" MB of 1 GB";$("#stBar").style.width=pct+"%";$("#stBar").className=pct>85?"bad":pct>65?"warn":"";
   const old=versions.filter(x=>x.storage_path&&videos.some(v=>v.id===x.video_id&&v.status==="approved"));
   const stale=videos.filter(v=>v.share_code&&v.status==="approved"&&v.post_at&&new Date(v.post_at)<Date.now()-30*864e5);
@@ -1073,7 +1080,7 @@ async function storageMeter(){const box=$("#storeBox");if(!box||!isAdmin())retur
   $("#stHint").textContent=n?`${old.length} old version file${old.length===1?"":"s"} on approved videos can be removed`:pct>65?"Getting full: delete finished projects you no longer need":"Free plan: 1 GB";
   cl.onclick=async()=>{if(cl.dataset.c!=="1"){cl.dataset.c="1";cl.textContent="Tap again to confirm";setTimeout(()=>{cl.dataset.c="";cl.textContent="Free up space"},3500);return}
     cl.disabled=true;cl.textContent="Cleaning…";
-    const paths=old.map(x=>x.storage_path);if(paths.length)await sb.storage.from("videos").remove(paths);
+    const paths=old.map(x=>x.storage_path);if(paths.length)await removeFiles(paths);
     if(v.share_code)await sb.storage.from("shared").remove([v.share_code+".json",...["mp4","mov","m4v","webm"].map(e=>v.share_code+"."+e)]);
     const extra=notes.filter(n=>n.video_id===v.id).flatMap(n=>[n.audio_path,n.mark_path]).filter(Boolean);if(extra.length)await sb.storage.from("videos").remove(extra);
     if(old.length)await sb.from("video_versions").delete().in("id",old.map(x=>x.id));
@@ -1322,7 +1329,7 @@ function adminOverview(){
   const h=new Date().getHours(),greet=h<12?"Good morning":h<17?"Good afternoon":"Good evening";
   return `<div class="head"><div><div class="label">${new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})}</div><h1>${greet}</h1></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-addclient>Add client</button><button class="btn primary" data-newvideo>Send video for review</button></div></div>
-  <div class="card storage" id="storeBox"><div class="st-top"><b>Storage</b><span id="stTxt">Checking…</span></div><div class="st-bar"><i id="stBar"></i></div><div class="st-foot"><span class="small muted" id="stHint">Free plan: 1 GB</span><button class="btn sm" id="stFiles">Manage files</button></div></div>
+  <div class="card storage" id="storeBox"><div class="st-top"><b>Storage</b><span id="stTxt">Checking…</span></div><div class="st-bar"><i id="stBar"></i></div><div class="small muted" id="stR2"></div><div class="st-foot"><span class="small muted" id="stHint">Free plan: 1 GB</span><button class="btn sm" id="stFiles">Manage files</button></div></div>
   <div class="stats"><div class="card stat fix"><div class="label">Needs your action</div><div class="n">${needs.length}</div></div>
    <div class="card stat acc"><div class="label">Waiting on client</div><div class="n">${waiting.length}</div></div>
    <div class="card stat ok"><div class="label">Approved</div><div class="n">${appr.length}</div></div>
@@ -1401,7 +1408,7 @@ function videoForm(v,mode){ // mode: new | version | edit
    ${mode==="new"?`<div class="field"><label for="fClient">Client</label><select class="input" id="fClient">${cl.map(c=>`<option value="${c.id}">${esc(c.name)} · ${esc(c.email)}</option>`).join("")}</select></div>
    <div class="field"><label for="fTitle">Title</label><input class="input" id="fTitle" placeholder="e.g. Short 1 – The leper healed"></div>`:""}
    ${mode==="edit"?`<div class="field"><label for="fTitle">Title</label><input class="input" id="fTitle" value="${esc(v.title)}"></div>`:""}
-   ${mode!=="edit"?`<label class="drop" id="fDrop"><input type="file" id="fFile" accept="video/*" hidden><b style="color:var(--ink)">Choose the video file</b><br><span class="small">MP4 or MOV, up to 50 MB</span></label>
+   ${mode!=="edit"?`<label class="drop" id="fDrop"><input type="file" id="fFile" accept="video/*" hidden><b style="color:var(--ink)">Choose the video file</b><br><span class="small">MP4 or MOV, up to 100 MB</span></label>
    <div class="field"><label for="fLink">Or paste a link instead <span class="muted">(Google Drive · plays inside the app)</span></label><input class="input" id="fLink" type="url" placeholder="https://"></div>
    <details class="altbox"><summary>Add a second option for the client to choose <span class="muted">(optional)</span></summary><div class="altin">
      <label class="drop" id="fAltDrop"><input type="file" id="fAlt" accept="video/*" hidden><b style="color:var(--ink)">Choose option B file</b><br><span class="small">Up to 50 MB</span></label>
@@ -1437,34 +1444,49 @@ function wireVideoForm(v,mode){
     const title=$("#fTitle")?$("#fTitle").value.trim():"",file=f?f.files[0]:null,link=$("#fLink")?$("#fLink").value.trim():"",final_link=($("#fFinal")&&$("#fFinal").value.trim())||null,message=$("#fMsg").value.trim()||null,due_date=$("#fDue").value||null;
     if(mode!=="version"&&!title){m.textContent="Add a title.";return}
     if(mode!=="edit"&&!file&&!link){m.textContent="Choose a video file or paste a link.";return}
-    if(file&&file.size>50*1048576){m.textContent="That file is over 50 MB. Paste a share link instead.";return}
+    if(file&&file.size>100*1048576){m.textContent="That file is over 100 MB. Export it smaller or paste a Google Drive link.";return}
     const altFile=$("#fAlt")&&$("#fAlt").files[0]||null,opt_a=($("#fOptA")&&$("#fOptA").value.trim())||null,opt_b=($("#fOptB")&&$("#fOptB").value.trim())||null;
-    if(altFile&&altFile.size>50*1048576){m.textContent="Option B is over 50 MB. Export it smaller.";return}
+    if(altFile&&altFile.size>100*1048576){m.textContent="Option B is over 100 MB. Export it smaller.";return}
     if(altFile&&!file){m.textContent="Add the main video file too (option A) to offer two options.";return}
     b.disabled=true;
     try{
       if(mode==="edit"){const {error}=await sb.from("videos").update({title,message,due_date,final_link,...postCols}).eq("id",v.id);if(error)throw error;closeSheet();await load();render();toast("Saved");return}
       const client_id=mode==="new"?$("#fClient").value:v.client_id;
       let storage_path=null;
-      if(file&&file.size>50*1048576){b.disabled=false;b.textContent=mode==="new"?"Send for review":"Upload";bigFileHelp(file);return}
       if(file){$("#fBar").hidden=false;b.textContent="Uploading…";storage_path=`${client_id}/${crypto.randomUUID()}-${file.name.replace(/[^\w.\-]/g,"_")}`;
-        await uploadWithProgress(storage_path,file,p=>$("#fBar i").style.width=(altFile?p/2:p)+"%")}
+        storage_path=await smartUpload(storage_path,file,p=>$("#fBar i").style.width=(altFile?p/2:p)+"%")}
       let alt_storage_path=null;
       if(altFile){b.textContent="Uploading option B…";alt_storage_path=`${client_id}/${crypto.randomUUID()}-B-${altFile.name.replace(/[^\w.\-]/g,"_")}`;
-        await uploadWithProgress(alt_storage_path,altFile,p=>$("#fBar i").style.width=(50+p/2)+"%")}
+        alt_storage_path=await smartUpload(alt_storage_path,altFile,p=>$("#fBar i").style.width=(50+p/2)+"%")}
       const altCols={alt_storage_path,alt_link:null,opt_a:altFile?opt_a:null,opt_b:altFile?opt_b:null,chosen:null};
       const now=new Date().toISOString();
       const row=mode==="new"?{client_id,title,storage_path,link:file?null:link,final_link,message,due_date,version:1,status:"pending",updated_at:now,...altCols,...postCols}
         :{storage_path,link:file?null:link,final_link,message,due_date,version:v.version+1,status:"pending",updated_at:now,...altCols,...postCols};
       const {error}=mode==="new"?await sb.from("videos").insert(row):await sb.from("videos").update(row).eq("id",v.id);
-      if(error){const rm=[storage_path,alt_storage_path].filter(Boolean);if(rm.length)await sb.storage.from("videos").remove(rm);throw error}
-      if(mode==="version"&&v.alt_storage_path)await sb.storage.from("videos").remove([v.alt_storage_path]);
+      if(error){await removeFiles([storage_path,alt_storage_path]);throw error}
+      if(mode==="version"&&v.alt_storage_path)await removeFiles([v.alt_storage_path]);
       if(mode==="version"&&(v.storage_path||v.link))await sb.from("video_versions").insert({video_id:v.id,version:v.version,storage_path:v.storage_path,link:v.link});
       if(mode==="version")delete vsel[v.id];
       closeSheet();await load();render();toast(mode==="new"?"Sent. Your client can watch it now.":"Version "+(v.version+1)+" sent to the client.");
     }catch(err){m.textContent="Something went wrong: "+(err.message||err);b.disabled=false;b.textContent=mode==="edit"?"Save":"Send to client"}
   };
 }
+const R2="https://reviewroom-storage.reviewroom-charl.workers.dev";
+const isR2=x=>typeof x==="string"&&x.startsWith("r2:");
+async function r2Token(){const {data:{session}}=await sb.auth.getSession();return session?session.access_token:""}
+async function r2Sign(keys){keys=[...new Set(keys.filter(isR2).map(k=>k.slice(3)))];if(!keys.length)return{};
+  try{const r=await fetch(R2+"/sign",{method:"POST",headers:{Authorization:"Bearer "+await r2Token(),"Content-Type":"application/json"},body:JSON.stringify({keys})});const j=await r.json();return j.urls||{}}catch(e){return{}}}
+async function r2Delete(paths){const keys=paths.filter(isR2).map(k=>k.slice(3));if(!keys.length)return;
+  const r=await fetch(R2+"/delete",{method:"POST",headers:{Authorization:"Bearer "+await r2Token(),"Content-Type":"application/json"},body:JSON.stringify({keys})});if(!r.ok)throw new Error("Couldn’t delete from large-file storage")}
+async function removeFiles(paths){paths=paths.filter(Boolean);const sp=paths.filter(x=>!isR2(x));if(sp.length)await sb.storage.from("videos").remove(sp);await r2Delete(paths)}
+async function r2Upload(key,file,onp){const t=await r2Token();
+  await new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open("PUT",R2+"/upload?key="+encodeURIComponent(key));
+    x.setRequestHeader("Authorization","Bearer "+t);x.setRequestHeader("Content-Type",file.type||"video/mp4");
+    x.upload.onprogress=e=>{if(e.lengthComputable)onp(Math.round(e.loaded/e.total*100))};
+    x.onload=()=>x.status<300?res():rej(new Error((()=>{try{return JSON.parse(x.responseText).error}catch(e){return"Upload failed ("+x.status+")"}})()));
+    x.onerror=()=>rej(new Error("Network error"));x.send(file)})}
+// files over 50 MB go to Cloudflare R2 (up to 100 MB); smaller ones stay in Supabase
+async function smartUpload(path,file,onp){if(file.size>50*1048576){await r2Upload(path,file,onp);return "r2:"+path}await uploadWithProgress(path,file,onp);return path}
 async function uploadWithProgress(path,file,onp){
   const {data:{session}}=await sb.auth.getSession();
   await new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open("POST",`${SUPABASE_URL}/storage/v1/object/videos/${path.split("/").map(encodeURIComponent).join("/")}`);
@@ -1512,7 +1534,7 @@ function wire(){
     if(!await setStatus(id,"approved","")){b.disabled=false;return}celebrate(b);undoBar("Approved. Thank you!",()=>setStatus(id,"pending","Moved back to review"))});
   on("[data-vsel]",async b=>{const id=b.dataset.vsel,ver=+b.dataset.ver,v=videos.find(x=>x.id===id);vsel[id]=ver;
     const o=versions.find(x=>x.video_id===id&&x.version===ver);
-    if(o&&ver!==v.version&&!vurls[o.id]){render();if(o.storage_path){const {data}=await sb.storage.from("videos").createSignedUrl(o.storage_path,60*60*6);if(data)vurls[o.id]=data.signedUrl}else if(o.link&&/^https:/i.test(o.link)){window.open(o.link,"_blank","noopener")}}
+    if(o&&ver!==v.version&&!vurls[o.id]){render();if(o.storage_path&&isR2(o.storage_path)){const m=await r2Sign([o.storage_path]);if(m[o.storage_path.slice(3)])vurls[o.id]=m[o.storage_path.slice(3)]}else if(o.storage_path){const {data}=await sb.storage.from("videos").createSignedUrl(o.storage_path,60*60*6);if(data)vurls[o.id]=data.signedUrl}else if(o.link&&/^https:/i.test(o.link)){window.open(o.link,"_blank","noopener")}}
     render()});
   on("[data-ptitle]",async b=>{const id=b.dataset.ptitle,t=b.dataset.t;const v=videos.find(x=>x.id===id);v.post_title=t;render();const {error}=await sb.rpc("choose_title",{vid:id,t});if(error)toast("Couldn’t save the title choice.",true)});
   on("[data-pcopy]",async b=>{const v=videos.find(x=>x.id===b.dataset.pv);const k=b.dataset.pcopy;const t=v.post_title||(v.title_options||[])[0]||"";
@@ -1529,7 +1551,9 @@ function wire(){
     vid.pause();vid.currentTime=n.seconds||0;vid.scrollIntoView({behavior:"smooth",block:"center"});
     const put=()=>{vid.parentElement.querySelectorAll(".markimg").forEach(x=>x.remove());const bx=vbox(vid);const im=document.createElement("img");im.className="markimg";im.src=aurls[n.mark_path];im.style.cssText=`left:${bx.x}px;top:${bx.y}px;width:${bx.w}px;height:${bx.h}px`;vid.parentElement.appendChild(im);
       vid.addEventListener("play",()=>im.remove(),{once:true})};setTimeout(put,350)});
-  on("[data-dl]",async b=>{const v=videos.find(x=>x.id===b.dataset.dl);b.disabled=true;const ext=(v.storage_path.split(".").pop()||"mp4").slice(0,5);
+  on("[data-dl]",async b=>{const v=videos.find(x=>x.id===b.dataset.dl);
+    if(isR2(v.storage_path)){const u=urls[v.id];if(!u)return toast("Couldn’t start the download.",true);const href=u.url+"&dl="+encodeURIComponent((v.title||"video").replace(/[^\w\- ]+/g,"").trim());if(standalone)window.open(href,"_blank");else location.href=href;toast("Downloading…");return}
+    b.disabled=true;const ext=(v.storage_path.split(".").pop()||"mp4").slice(0,5);
     const {data,error}=await sb.storage.from("videos").createSignedUrl(v.storage_path,600,{download:(v.title||"video").replace(/[^\w\- ]+/g,"").trim()+"."+ext});b.disabled=false;
     if(error)return toast("Couldn’t start the download.",true);if(standalone)window.open(data.signedUrl,"_blank");else location.href=data.signedUrl;toast("Downloading…")});
   on("[data-star]",b=>rateSheet(videos.find(x=>x.id===b.dataset.rv),+b.dataset.star));
@@ -1572,7 +1596,7 @@ function wire(){
     const v=videos.find(x=>x.id===b.dataset.remove);const {error}=await sb.from("videos").delete().eq("id",v.id);
     if(error)return toast("Couldn’t delete: "+error.message,true);
     const paths=[v.storage_path,v.alt_storage_path,...versions.filter(x=>x.video_id===v.id).map(x=>x.storage_path)].filter(Boolean);
-    if(paths.length)await sb.storage.from("videos").remove(paths);openVideo=null;await load();render();toast("Video deleted")});
+    if(paths.length)await removeFiles(paths);openVideo=null;await load();render();toast("Video deleted")});
 }
 function waOpen(txt,title){const enc=encodeURIComponent(txt);
   if(/android|iphone|ipad|ipod/i.test(navigator.userAgent)){location.href="whatsapp://send?text="+enc;setTimeout(()=>{if(!document.hidden)window.open("https://wa.me/?text="+enc,"_blank","noopener")},1200);return}
@@ -1667,7 +1691,7 @@ async function makeShareLink(v){
   if(code){await sb.storage.from("shared").upload(code+".json",new Blob([JSON.stringify({t:v.title,f:code+"."+(v.storage_path.split(".").pop()||"mp4").slice(0,4),at:v.post_at||null,p:v.platforms||[],c:v.caption||"",by:"Review Room",ts:Date.now()})],{type:"application/json"}),{contentType:"application/json",upsert:true});return location.origin+location.pathname+"?s="+code}
   code=[...crypto.getRandomValues(new Uint8Array(6))].map(b=>"abcdefghjkmnpqrstuvwxyz23456789"[b%31]).join("");
   const ext=(v.storage_path.split(".").pop()||"mp4").slice(0,4);
-  let ok=false;try{const c=await sb.storage.from("videos").copy(v.storage_path,code+"."+ext,{destinationBucket:"shared"});ok=!c.error}catch(e){}
+  let ok=false;if(isR2(v.storage_path))throw new Error("This video is a large file. Use “Video + caption” to share it.");try{const c=await sb.storage.from("videos").copy(v.storage_path,code+"."+ext,{destinationBucket:"shared"});ok=!c.error}catch(e){}
   if(!ok){const {data}=await sb.storage.from("videos").createSignedUrl(v.storage_path,600);const bl=await (await fetch(data.signedUrl)).blob();
     const up=await sb.storage.from("shared").upload(code+"."+ext,bl,{contentType:bl.type||"video/mp4"});if(up.error)throw up.error}
   const meta={t:v.title,f:code+"."+ext,at:v.post_at||null,p:v.platforms||[],c:v.caption||"",by:"Review Room",ts:Date.now()};
@@ -1695,7 +1719,7 @@ function shareSheet(v){
     $("#sheetBody").querySelectorAll(".shopt").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
     const waText=t=>{const enc=encodeURIComponent(t);if(/android|iphone|ipad|ipod/i.test(navigator.userAgent)){location.href="whatsapp://send?text="+enc;setTimeout(()=>{if(!document.hidden)window.open("https://wa.me/?text="+enc,"_blank","noopener")},1200)}else window.open("https://wa.me/?text="+enc,"_blank","noopener")};
     setMode("video");
-    if(v.storage_path){try{const {data}=await sb.storage.from("videos").createSignedUrl(v.storage_path,600);blob=await (await fetch(data.signedUrl)).blob();
+    if(v.storage_path){try{const src=isR2(v.storage_path)?(urls[v.id]||{}).url:(await sb.storage.from("videos").createSignedUrl(v.storage_path,600)).data.signedUrl;blob=await (await fetch(src)).blob();
       const f=new File([blob],nm+"."+ext,{type:blob.type||"video/mp4"});if(ok(f))file=f}catch(e){$("#shMsg").textContent="Couldn’t load the video. Use the link option instead."}}
     tried=true;setMode(mode);
     go.onclick=async()=>{$("#shMsg").textContent="";
@@ -1787,7 +1811,7 @@ function removeClientSheet(c){if(!c)return;
     $("#rmGo").onclick=async()=>{const b=$("#rmGo");b.disabled=true;b.textContent="Removing…";
       try{const vids=vs.map(v=>v.id);
         const files=[...vs.map(v=>v.storage_path),...versions.filter(x=>vids.includes(x.video_id)).map(x=>x.storage_path),...notes.filter(n=>vids.includes(n.video_id)).flatMap(n=>[n.audio_path,n.mark_path])].filter(Boolean);
-        if(files.length)await sb.storage.from("videos").remove(files);
+        if(files.length)await removeFiles(files);
         const sh=vs.filter(v=>v.share_code).flatMap(v=>[v.share_code+".json",...["mp4","mov","m4v","webm"].map(e=>v.share_code+"."+e)]);if(sh.length)await sb.storage.from("shared").remove(sh);
         const {error}=await sb.rpc("admin_delete_client",{uid:c.id});if(error)throw error;
         closeSheet();await load();render();toast((c.name||"Client")+" removed")}
