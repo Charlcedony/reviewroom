@@ -555,6 +555,14 @@ body.composing .dock{visibility:hidden}
 .sheet.half{padding-bottom:0}
 .sheet .sendrow{bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 .danger{color:#ff3b30!important}
+.fmquick{display:flex;gap:8px;flex-wrap:wrap}
+.fgrp{display:grid;gap:4px}.fgh{display:grid;padding:4px 2px}.fgh b{font-size:14px}.fgh span{font-size:12px;color:var(--muted)}
+.frow{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--fill2);cursor:pointer}
+.frow input{width:20px;height:20px;flex:none;accent-color:#ff3b30}.frow.lock{opacity:.55;cursor:default}
+.frow .fn{flex:1;min-width:0}.frow .fn b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.frow .fn small{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.frow em{color:#ff9500;font-style:normal;font-weight:600}
+.frow .fs{font:600 12.5px var(--mono);color:var(--ink2);flex:none}
+.fmbar{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));background:var(--panel);border-top:.5px solid var(--line)}
+.fmbar span{font-size:13.5px;font-weight:600;color:var(--ink2)}.fmbar .btn{min-width:120px}
 .postcard{display:grid;gap:2px;padding:14px;border-radius:16px;background:var(--fill2)}
 .pc-head{display:grid;margin-bottom:6px}.pc-head b{font-size:16px}.pc-head span{font-size:12.5px;color:var(--muted)}
 .prow2{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l b" "v v";gap:4px 10px;padding:10px 0;border-top:.5px solid var(--line)}
@@ -1004,13 +1012,64 @@ document.addEventListener("visibilitychange",async()=>{if(document.visibilitySta
 
 // ================= render =================
 let pendingRender=false;
+async function filesSheet(){
+  openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Manage files</h2><div class="rc-sub">Loading…</div></div><button type="button" class="iconx" id="fmX" aria-label="Close">✕</button></div>`,()=>{$("#fmX").onclick=closeSheet});
+  const {data,error}=await sb.rpc("storage_files");
+  if(error||!data){$("#sheetBody .rc-sub").textContent="Couldn’t load the file list.";return}
+  const mb=b=>(b/1048576).toFixed(b<1048576?2:1)+" MB";
+  const vName=v=>esc(v.title)+" · "+esc(nameOf(v.client_id));
+  const items=data.map(f=>{
+    const it={bucket:f.bucket,name:f.name,bytes:+f.bytes||0,kind:"Not linked to any video",group:"other",lock:false,warn:"",fix:null};
+    if(f.bucket==="shared"){const code=f.name.split(".")[0];const v=videos.find(x=>x.share_code===code);it.kind="Team share link"+(v?" · "+vName(v):"");it.group="share";
+      it.fix=v?{t:"share",id:v.id}:null;return it}
+    let v=videos.find(x=>x.storage_path===f.name);
+    if(v){it.kind=(v.status==="approved"?"Final video · ":"Current video · ")+vName(v);
+      if(v.status==="approved"){it.lock=true;it.group="final"}else{it.group="current";it.warn="Still in review: the client won’t be able to watch it."}
+      it.fix={t:"main",id:v.id};return it}
+    v=videos.find(x=>x.alt_storage_path===f.name);
+    if(v){it.kind=(v.chosen?"Option not chosen · ":"Option B · ")+vName(v);it.group=v.chosen?"old":"current";if(!v.chosen)it.warn="The client is still choosing between A and B.";it.fix={t:"alt",id:v.id};return it}
+    const ver=versions.find(x=>x.storage_path===f.name);
+    if(ver){v=videos.find(x=>x.id===ver.video_id);it.kind="Old version v"+ver.version+(v?" · "+vName(v):"");it.group="old";it.fix={t:"ver",id:ver.id};return it}
+    const n=notes.find(x=>x.audio_path===f.name||x.mark_path===f.name);
+    if(n){v=videos.find(x=>x.id===n.video_id);const au=n.audio_path===f.name;it.kind=(au?"Voice note":"Drawing")+" at "+esc(n.time_label)+(v?" · "+vName(v):"");it.group="note";it.fix={t:au?"audio":"mark",id:n.id};return it}
+    return it});
+  const groups=[["old","Old versions & unused options","Safe to delete. The client only sees the latest version."],["other","Not linked to any video","Left over from deleted videos or failed uploads. Safe to delete."],
+    ["share","Team share links","Deleting stops that shared link from working."],["note","Voice notes & drawings","Deleting removes it from the client’s note."],
+    ["current","Videos still in review","Careful: the client is still reviewing these."],["final","Approved final videos","Kept. Approved videos can’t be deleted here."]];
+  const total=items.reduce((a,x)=>a+x.bytes,0);
+  const rows=g=>items.map((x,i)=>x.group===g?`<label class="frow ${x.lock?"lock":""}"><input type="checkbox" data-fi="${i}" ${x.lock?"disabled":""}><span class="fn"><b>${x.kind}</b><small>${esc(x.name.split("/").pop())}${x.warn?` · <em>${esc(x.warn)}</em>`:""}</small></span><span class="fs">${mb(x.bytes)}</span></label>`:"").join("");
+  $("#sheetBody").innerHTML=`<div class="rc-head"><div style="min-width:0"><h2>Manage files</h2><div class="rc-sub">${items.length} files · ${mb(total)} of 1 GB</div></div><button type="button" class="iconx" id="fmX" aria-label="Close">✕</button></div>
+    <div class="fmquick"><button type="button" class="btn sm" id="fmSafe">Select all safe to delete</button><button type="button" class="btn ghost sm" id="fmNone">Clear selection</button></div>
+    ${groups.map(([g,t,h])=>items.some(x=>x.group===g)?`<div class="fgrp"><div class="fgh"><b>${t}</b><span>${h}</span></div>${rows(g)}</div>`:"").join("")}
+    <div class="fmbar"><span id="fmSel">Nothing selected</span><button class="btn lg" id="fmGo" disabled style="background:#ff3b30;color:#fff">Delete</button></div><div class="msg" id="fmMsg"></div>`;
+  $("#fmX").onclick=closeSheet;
+  const boxes=[...$("#sheetBody").querySelectorAll("[data-fi]")];
+  const sel=()=>boxes.filter(b=>b.checked).map(b=>items[+b.dataset.fi]);
+  const upd=()=>{const s=sel(),sz=s.reduce((a,x)=>a+x.bytes,0);$("#fmSel").textContent=s.length?`${s.length} file${s.length>1?"s":""} · frees ${mb(sz)}`:"Nothing selected";$("#fmGo").disabled=!s.length;$("#fmGo").textContent="Delete";delete $("#fmGo").dataset.c};
+  boxes.forEach(b=>b.onchange=upd);
+  $("#fmSafe").onclick=()=>{boxes.forEach(b=>{const x=items[+b.dataset.fi];b.checked=!x.lock&&(x.group==="old"||x.group==="other")});upd()};
+  $("#fmNone").onclick=()=>{boxes.forEach(b=>b.checked=false);upd()};
+  $("#fmGo").onclick=async()=>{const s=sel();if(!s.length)return;const g=$("#fmGo");
+    if(g.dataset.c!=="1"){g.dataset.c="1";g.textContent=`Tap again to delete ${s.length} file${s.length>1?"s":""}`;
+      $("#fmMsg").className="msg";$("#fmMsg").innerHTML="You’re about to delete:<br>"+s.map(x=>"• "+x.kind+" ("+mb(x.bytes)+")").join("<br>");return}
+    g.disabled=true;g.textContent="Deleting…";
+    try{for(const b of ["videos","shared"]){const names=s.filter(x=>x.bucket===b).map(x=>x.name);if(names.length){const {error}=await sb.storage.from(b).remove(names);if(error)throw error}}
+      for(const x of s){const f=x.fix;if(!f)continue;
+        if(f.t==="ver")await sb.from("video_versions").delete().eq("id",f.id);
+        else if(f.t==="alt")await sb.from("videos").update({alt_storage_path:null}).eq("id",f.id);
+        else if(f.t==="main")await sb.from("videos").update({storage_path:null}).eq("id",f.id);
+        else if(f.t==="share"){await sb.rpc("set_share_code",{vid:f.id,code:null})}
+        else if(f.t==="audio")await sb.from("corrections").update({audio_path:null}).eq("id",f.id);
+        else if(f.t==="mark")await sb.from("corrections").update({mark_path:null}).eq("id",f.id)}
+      closeSheet();await load();render();toast(`Deleted ${s.length} file${s.length>1?"s":""} ✓`)}
+    catch(e){g.disabled=false;g.textContent="Delete";$("#fmMsg").textContent="Couldn’t delete: "+(e.message||e)}}}
 async function storageMeter(){const box=$("#storeBox");if(!box||!isAdmin())return;
   const {data,error}=await sb.rpc("storage_usage");if(error||!data){box.hidden=true;return}
   const mb=data.reduce((a,x)=>a+Number(x.mb||0),0),pct=Math.min(100,mb/1024*100);
   $("#stTxt").textContent=mb.toFixed(0)+" MB of 1 GB";$("#stBar").style.width=pct+"%";$("#stBar").className=pct>85?"bad":pct>65?"warn":"";
   const old=versions.filter(x=>x.storage_path&&videos.some(v=>v.id===x.video_id&&v.status==="approved"));
   const stale=videos.filter(v=>v.share_code&&v.status==="approved"&&v.post_at&&new Date(v.post_at)<Date.now()-30*864e5);
-  const unused=videos.filter(v=>v.chosen&&v.alt_storage_path&&v.status==="approved");const n=old.length+stale.length+unused.length;const cl=$("#stClean");cl.hidden=!n;
+  const unused=videos.filter(v=>v.chosen&&v.alt_storage_path&&v.status==="approved");const n=old.length+stale.length+unused.length;$("#stFiles").onclick=filesSheet;const cl={dataset:{},set textContent(x){},onclick:null,set disabled(x){},set hidden(x){}};
   $("#stHint").textContent=n?`${old.length} old version file${old.length===1?"":"s"} on approved videos can be removed`:pct>65?"Getting full: delete finished projects you no longer need":"Free plan: 1 GB";
   cl.onclick=async()=>{if(cl.dataset.c!=="1"){cl.dataset.c="1";cl.textContent="Tap again to confirm";setTimeout(()=>{cl.dataset.c="";cl.textContent="Free up space"},3500);return}
     cl.disabled=true;cl.textContent="Cleaning…";
@@ -1263,7 +1322,7 @@ function adminOverview(){
   const h=new Date().getHours(),greet=h<12?"Good morning":h<17?"Good afternoon":"Good evening";
   return `<div class="head"><div><div class="label">${new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})}</div><h1>${greet}</h1></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-addclient>Add client</button><button class="btn primary" data-newvideo>Send video for review</button></div></div>
-  <div class="card storage" id="storeBox"><div class="st-top"><b>Storage</b><span id="stTxt">Checking…</span></div><div class="st-bar"><i id="stBar"></i></div><div class="st-foot"><span class="small muted" id="stHint">Free plan: 1 GB</span><button class="btn sm" id="stClean" hidden>Free up space</button></div></div>
+  <div class="card storage" id="storeBox"><div class="st-top"><b>Storage</b><span id="stTxt">Checking…</span></div><div class="st-bar"><i id="stBar"></i></div><div class="st-foot"><span class="small muted" id="stHint">Free plan: 1 GB</span><button class="btn sm" id="stFiles">Manage files</button></div></div>
   <div class="stats"><div class="card stat fix"><div class="label">Needs your action</div><div class="n">${needs.length}</div></div>
    <div class="card stat acc"><div class="label">Waiting on client</div><div class="n">${waiting.length}</div></div>
    <div class="card stat ok"><div class="label">Approved</div><div class="n">${appr.length}</div></div>
