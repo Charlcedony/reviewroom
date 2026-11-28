@@ -555,6 +555,15 @@ body.composing .dock{visibility:hidden}
 .sheet.half{padding-bottom:0}
 .sheet .sendrow{bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 .danger{color:#ff3b30!important}
+.postcard{display:grid;gap:2px;padding:14px;border-radius:16px;background:var(--fill2)}
+.pc-head{display:grid;margin-bottom:6px}.pc-head b{font-size:16px}.pc-head span{font-size:12.5px;color:var(--muted)}
+.prow2{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l b" "v v";gap:4px 10px;padding:10px 0;border-top:.5px solid var(--line)}
+.prow2 .pl{grid-area:l;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;align-self:center}.prow2 .pl small{text-transform:none;font-weight:500;margin-left:6px;letter-spacing:0}
+.prow2 .pv{grid-area:v;font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere;display:grid;gap:6px}
+.prow2 .pcopy{grid-area:b;display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 11px;border:0;border-radius:99px;background:var(--panel);font:600 12.5px var(--font);color:var(--accent)}.pcopy svg{width:13px;height:13px}
+.topt{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:12px;background:var(--panel);font:500 14.5px var(--font);color:var(--ink);text-align:left}
+.topt i{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--line2)}.topt.on{box-shadow:inset 0 0 0 2px var(--accent)}.topt.on i{border:5px solid var(--accent)}
+.postcard>.btn{margin-top:8px;gap:6px}.postcard>.btn svg{width:15px;height:15px}
 .optsw{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 12px 10px;padding:3px;border-radius:12px;background:var(--fill)}
 .optsw button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:4px 8px;border:0;border-radius:9px;background:none;font:600 13.5px var(--font);color:var(--muted);min-width:0}
 .optsw button b{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--fill);font-size:12px;color:var(--ink2)}
@@ -1101,7 +1110,7 @@ function clientVideo(v){
      <div class="wonfirst"><div class="wonrow"><span class="pi green">${PI.check}</span><span class="pt"><b>Final video ready</b><small>${finalHref(v)?"Full quality · ":""}Approved ${ago(v.updated_at||v.created_at)} · v${v.version}</small></span>${dl}</div>${planCard(v)}</div>
      ${playerHtml(v)}
      <div class="vbody">
-      <div class="after">${rate}</div>
+      <div class="after">${postCard(v)}${rate}</div>
       <details class="more"><summary>History & options</summary><div class="more-in">
         ${cmpBtn(v)}${fromTeam}${notesByVersion(v,false)||'<div class="small muted">No notes on this video.</div>'}
         <div class="more-acts"><button class="btn sm" data-change="${v.id}">Add a note</button><button class="btn ghost sm" data-undo="${v.id}">Undo approval</button></div></div></details>
@@ -1339,6 +1348,13 @@ function videoForm(v,mode){ // mode: new | version | edit
      <label class="drop" id="fAltDrop"><input type="file" id="fAlt" accept="video/*" hidden><b style="color:var(--ink)">Choose option B file</b><br><span class="small">Up to 50 MB</span></label>
      <div class="altnames"><input class="input" id="fOptA" placeholder="Name for A (e.g. With music)"><input class="input" id="fOptB" placeholder="Name for B (e.g. No music)"></div></div></details>`:""}
    <div class="field"><label for="fMsg">Message to the client <span class="muted">(optional)</span></label><textarea class="input" id="fMsg" placeholder="${mode==="version"?"e.g. We trimmed the intro and fixed the title spelling.":"e.g. Here’s the first cut. Please check the captions and music."}">${mode==="edit"?esc(v.message||""):""}</textarea></div>
+   <details class="altbox" ${mode!=="new"&&v&&(v.title_options&&v.title_options.length||v.post_desc||v.post_tags||v.post_hashtags)?"open":""}><summary>Posting details for the client <span class="muted">(optional · shown after approval)</span></summary><div class="altin">
+     <div class="field"><label for="fT1">Title options <span class="muted">(1–3)</span></label>
+       ${[0,1,2].map(i=>`<input class="input" id="fT${i+1}" placeholder="${["e.g. Stop manifesting, listen to God","Another title (optional)","Another title (optional)"][i]}" value="${mode!=="new"&&v&&v.title_options&&v.title_options[i]?esc(v.title_options[i]):""}">`).join("")}</div>
+     <div class="field"><label for="fPD">Description</label><textarea class="input" id="fPD" rows="3" placeholder="2–4 lines and a call to action">${mode!=="new"&&v&&v.post_desc?esc(v.post_desc):""}</textarea></div>
+     <div class="field"><label for="fPT">Tags <span class="muted">(comma separated)</span></label><input class="input" id="fPT" placeholder="jesus, tamil sermon, faith" value="${mode!=="new"&&v&&v.post_tags?esc(v.post_tags):""}"></div>
+     <div class="field"><label for="fPH">Hashtags</label><input class="input" id="fPH" placeholder="#shorts #jesus #tamilchristian" value="${mode!=="new"&&v&&v.post_hashtags?esc(v.post_hashtags):""}"></div>
+   </div></details>
    <div class="field"><label for="fFinal">Final full-quality file <span class="muted">(optional · Google Drive link)</span></label><input class="input" id="fFinal" type="url" placeholder="https://drive.google.com/…" value="${mode!=="new"&&v.final_link?esc(v.final_link):""}"><span class="small muted">Share it as “Anyone with the link”. Clients download this after approving.</span></div>
    <div class="field"><label for="fDue">Review by <span class="muted">(optional)</span></label><input class="input" id="fDue" type="date" value="${mode!=="new"&&v.due_date?v.due_date:""}"></div>
    <div class="bar" id="fBar" hidden><i></i></div>
@@ -1356,6 +1372,9 @@ function wireVideoForm(v,mode){
   const fa=$("#fAlt");if(fa)fa.onchange=()=>{const x=fa.files[0];if(!x)return;$("#fAltDrop").classList.add("has");$("#fAltDrop").querySelector("b").textContent=x.name;$("#fAltDrop").querySelector("span").textContent=(x.size/1048576).toFixed(1)+" MB · tap to change"};
   $("#fGo").onclick=async()=>{
     const m=$("#fMsgOut");m.className="msg";const b=$("#fGo");
+    const tops=[1,2,3].map(i=>$("#fT"+i)?$("#fT"+i).value.trim():"").filter(Boolean);
+    const postCols={title_options:tops.length?tops:null,post_desc:($("#fPD")&&$("#fPD").value.trim())||null,post_tags:($("#fPT")&&$("#fPT").value.trim())||null,post_hashtags:($("#fPH")&&$("#fPH").value.trim())||null};
+    if(v&&v.post_title&&tops.includes(v.post_title))postCols.post_title=v.post_title;else postCols.post_title=tops.length===1?tops[0]:null;
     const title=$("#fTitle")?$("#fTitle").value.trim():"",file=f?f.files[0]:null,link=$("#fLink")?$("#fLink").value.trim():"",final_link=($("#fFinal")&&$("#fFinal").value.trim())||null,message=$("#fMsg").value.trim()||null,due_date=$("#fDue").value||null;
     if(mode!=="version"&&!title){m.textContent="Add a title.";return}
     if(mode!=="edit"&&!file&&!link){m.textContent="Choose a video file or paste a link.";return}
@@ -1365,7 +1384,7 @@ function wireVideoForm(v,mode){
     if(altFile&&!file){m.textContent="Add the main video file too (option A) to offer two options.";return}
     b.disabled=true;
     try{
-      if(mode==="edit"){const {error}=await sb.from("videos").update({title,message,due_date,final_link}).eq("id",v.id);if(error)throw error;closeSheet();await load();render();toast("Saved");return}
+      if(mode==="edit"){const {error}=await sb.from("videos").update({title,message,due_date,final_link,...postCols}).eq("id",v.id);if(error)throw error;closeSheet();await load();render();toast("Saved");return}
       const client_id=mode==="new"?$("#fClient").value:v.client_id;
       let storage_path=null;
       if(file&&file.size>50*1048576){b.disabled=false;b.textContent=mode==="new"?"Send for review":"Upload";bigFileHelp(file);return}
@@ -1376,8 +1395,8 @@ function wireVideoForm(v,mode){
         await uploadWithProgress(alt_storage_path,altFile,p=>$("#fBar i").style.width=(50+p/2)+"%")}
       const altCols={alt_storage_path,alt_link:null,opt_a:altFile?opt_a:null,opt_b:altFile?opt_b:null,chosen:null};
       const now=new Date().toISOString();
-      const row=mode==="new"?{client_id,title,storage_path,link:file?null:link,final_link,message,due_date,version:1,status:"pending",updated_at:now,...altCols}
-        :{storage_path,link:file?null:link,final_link,message,due_date,version:v.version+1,status:"pending",updated_at:now,...altCols};
+      const row=mode==="new"?{client_id,title,storage_path,link:file?null:link,final_link,message,due_date,version:1,status:"pending",updated_at:now,...altCols,...postCols}
+        :{storage_path,link:file?null:link,final_link,message,due_date,version:v.version+1,status:"pending",updated_at:now,...altCols,...postCols};
       const {error}=mode==="new"?await sb.from("videos").insert(row):await sb.from("videos").update(row).eq("id",v.id);
       if(error){const rm=[storage_path,alt_storage_path].filter(Boolean);if(rm.length)await sb.storage.from("videos").remove(rm);throw error}
       if(mode==="version"&&v.alt_storage_path)await sb.storage.from("videos").remove([v.alt_storage_path]);
@@ -1436,6 +1455,10 @@ function wire(){
     const o=versions.find(x=>x.video_id===id&&x.version===ver);
     if(o&&ver!==v.version&&!vurls[o.id]){render();if(o.storage_path){const {data}=await sb.storage.from("videos").createSignedUrl(o.storage_path,60*60*6);if(data)vurls[o.id]=data.signedUrl}else if(o.link&&/^https:/i.test(o.link)){window.open(o.link,"_blank","noopener")}}
     render()});
+  on("[data-ptitle]",async b=>{const id=b.dataset.ptitle,t=b.dataset.t;const v=videos.find(x=>x.id===id);v.post_title=t;render();const {error}=await sb.rpc("choose_title",{vid:id,t});if(error)toast("Couldn’t save the title choice.",true)});
+  on("[data-pcopy]",async b=>{const v=videos.find(x=>x.id===b.dataset.pv);const k=b.dataset.pcopy;const t=v.post_title||(v.title_options||[])[0]||"";
+    const txt=k==="title"?t:k==="desc"?v.post_desc:k==="tags"?v.post_tags:k==="hash"?v.post_hashtags:[t&&"Title: "+t,v.post_desc&&"Description:\n"+v.post_desc,v.post_tags&&"Tags: "+v.post_tags,v.post_hashtags&&"Hashtags: "+v.post_hashtags].filter(Boolean).join("\n\n");
+    try{await navigator.clipboard.writeText(txt||"");const sp=b.querySelector("span");if(sp){const o=sp.textContent;sp.textContent="Copied ✓";setTimeout(()=>sp.textContent=o,1600)}else toast("Copied ✓")}catch(e){prompt("Copy:",txt)}});
   on("[data-opt]",b=>{opt[b.dataset.ov]=b.dataset.opt;render()});
   on("[data-cmpab]",b=>{cmpAB[b.dataset.cmpab]=!cmpAB[b.dataset.cmpab];render()});
   on("[data-cmp]",async b=>{const id=b.dataset.cmp;cmp[id]=!cmp[id];const o=versions.filter(x=>x.video_id===id).slice(-1)[0];
@@ -1531,7 +1554,15 @@ const PLATS=["Instagram","YouTube Shorts","Facebook","WhatsApp Status"];
 const postShort=d=>{const t=new Date(d),now=new Date(),tm=new Date(now);tm.setDate(tm.getDate()+1);const time=t.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"});
   return (t.toDateString()===now.toDateString()?"Today":t.toDateString()===tm.toDateString()?"Tomorrow":t.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"}))+", "+time};
 const postWhen=d=>{const t=new Date(d);return t.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"})+" · "+t.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})};
-function captionFor(v){const base=(v.title||"").replace(/\b(final|short|v\d+|with bgm|with music)\b/gi,"").replace(/\s+/g," ").trim();
+function postText(v){const t=v.post_title||(v.title_options&&v.title_options[0])||"";return [t,v.post_desc,v.post_hashtags].filter(x=>x&&x.trim()).join("\n\n")}
+function hasPost(v){return !!((v.title_options&&v.title_options.length)||v.post_desc||v.post_tags||v.post_hashtags)}
+function postCard(v){if(!hasPost(v))return"";const ts=v.title_options||[];const cur=v.post_title||(ts.length===1?ts[0]:"");
+  const row=(label,val,key)=>val?`<div class="prow2"><div class="pl">${label}</div><div class="pv">${esc(val)}</div><button class="pcopy" data-pcopy="${key}" data-pv="${v.id}">${PI.copy}<span>Copy</span></button></div>`:"";
+  return `<div class="postcard"><div class="pc-head"><b>Ready to post</b><span>Copy these into YouTube, Instagram or Facebook</span></div>
+    ${ts.length?`<div class="prow2"><div class="pl">Title${ts.length>1?"<small>tap to choose</small>":""}</div><div class="pv">${ts.map(t=>`<button class="topt ${t===cur?"on":""}" data-ptitle="${v.id}" data-t="${esc(t)}"><i></i><span>${esc(t)}</span></button>`).join("")}</div><button class="pcopy" data-pcopy="title" data-pv="${v.id}">${PI.copy}<span>Copy</span></button></div>`:""}
+    ${row("Description",v.post_desc,"desc")}${row("Tags",v.post_tags,"tags")}${row("Hashtags",v.post_hashtags,"hash")}
+    <button class="btn primary block" data-pcopy="all" data-pv="${v.id}">${PI.copy}Copy everything</button></div>`}
+function captionFor(v){if(hasPost(v))return postText(v);const base=(v.title||"").replace(/\b(final|short|v\d+|with bgm|with music)\b/gi,"").replace(/\s+/g," ").trim();
   const b2=base.replace(/\b\d+\b/g,"").replace(/^[\s\-–]+|[\s\-–]+$/g,"").replace(/\s+/g," ").trim();return `${b2.length>3?b2:"Something special for you today"} ✨\n\nWatch till the end and share it with someone who needs this today.\n\n#reels #shorts #trending #viral #explore`}
 function planCard(v){
   if(!v.post_at)return `<button class="prow" data-plan="${v.id}"><span class="pi blue">${PI.cal}</span><span class="pt"><b>Schedule your post</b><small>Reminder + ready caption</small></span><span class="chev">›</span></button>`;
@@ -1549,7 +1580,7 @@ function planSheet(v){
     <div class="hrow qchips">${quick.map(([l,t],i)=>`<button type="button" class="${!d0&&i===0?"on":""}" data-t="${local(t)}">${l}</button>`).join("")}</div>
     <label class="dtrow"><span>${PI.cal}Date & time</span><input type="datetime-local" id="pAt" value="${d0?local(d0):quick[0]?local(quick[0][1]):local(at(1,19))}"></label>
     <div class="hrow plats">${PLATS.map(x=>`<button type="button" class="${sel.has(x)?"on":""}" data-p="${x}">${x}</button>`).join("")}</div>
-    <details class="capbox" ${v.caption?"open":""}><summary>Caption <span>(optional)</span></summary><div class="capin"><textarea class="input" id="pCap" rows="3" placeholder="Write your caption…">${esc(v.caption||"")}</textarea><button type="button" class="link" id="pSug">✨ Suggest a caption</button></div></details>
+    <details class="capbox" ${v.caption?"open":""}><summary>Caption <span>(optional)</span></summary><div class="capin"><textarea class="input" id="pCap" rows="3" placeholder="Write your caption…">${esc(v.caption||(hasPost(v)?postText(v):""))}</textarea><button type="button" class="link" id="pSug">✨ Suggest a caption</button></div></details>
     <div class="msg" id="pMsg"></div>
     <div class="pbtns"><button class="btn primary lg" id="pCal">${PI.cal}Add to calendar</button><button class="btn lg pshare" id="pShare" aria-label="Share with your team"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share</button></div>
     <div class="plan-foot"><button type="button" class="link" id="pGo">Just save, no calendar</button>${v.post_at?`<button type="button" class="link danger" id="pDel">Remove</button>`:""}</div>`,
@@ -1570,7 +1601,7 @@ function shareText(v){
   const lines=["*"+v.title+"*"];
   if(v.post_at)lines.push("Post on "+postWhen(v.post_at).replace(" · ",", "));
   if(v.platforms&&v.platforms.length)lines.push(v.platforms.join(" · "));
-  if(v.caption)lines.push("","Caption:",v.caption);
+  if(v.caption)lines.push("","Caption:",v.caption);else if(hasPost(v))lines.push("","Caption:",postText(v));if(v.post_tags)lines.push("","Tags: "+v.post_tags);
   return lines.join("\n")}
 async function makeShareLink(v){
   const key="rr-share-"+v.id+"-v"+v.version;let code=null;try{code=localStorage.getItem(key)}catch(e){}
