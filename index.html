@@ -555,6 +555,7 @@ body.composing .dock{visibility:hidden}
 .sheet.half{padding-bottom:0}
 .sheet .sendrow{bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 .danger{color:#ff3b30!important}
+.pi.red{background:#ff0033}.prow.ytdone{text-decoration:none}
 .fmquick{display:flex;gap:8px;flex-wrap:wrap}
 .fgrp{display:grid;gap:4px}.fgh{display:grid;padding:4px 2px}.fgh b{font-size:14px}.fgh span{font-size:12px;color:var(--muted)}
 .frow{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--fill2);cursor:pointer}
@@ -1006,6 +1007,7 @@ async function boot(){
   $("#authView").hidden=true;$("#appView").hidden=false;$("#appView").classList.toggle("client",!isAdmin());
   $("#meAv").textContent=$("#topAv").textContent=initials(me.name);$("#meName").textContent=me.name||me.email;$("#meRole").textContent=isAdmin()?"Admin":"Client";
   view=isAdmin()?"overview":"home";
+  {const y=new URLSearchParams(location.search).get("yt");if(y){history.replaceState(null,"",location.pathname);setTimeout(()=>toast(y==="connected"?"✓ YouTube connected. Tap Send to YouTube Studio again.":y==="cancelled"?"YouTube connection cancelled":"Couldn’t connect YouTube. Try again.",y!=="connected"),900)}}
   const hadWatch=new URLSearchParams(location.search).has("watch")||(()=>{try{return !!sessionStorage.getItem("rr-watch")}catch(e){return false}})();await load();render();hideSplash();openDeepLink();
   if(!isAdmin()){try{if(!localStorage.getItem("rr-welcome")){localStorage.setItem("rr-welcome","1");if(!hadWatch)setTimeout(welcomeSheet,700)}}catch(e){}}
   if(!channel)channel=sb.channel("live").on("postgres_changes",{event:"*",schema:"public"},()=>{clearTimeout(boot._t);boot._t=setTimeout(async()=>{await load();render(true)},300)}).subscribe();
@@ -1069,6 +1071,26 @@ async function filesSheet(){
         else if(f.t==="mark")await sb.from("corrections").update({mark_path:null}).eq("id",f.id)}
       closeSheet();await load();render();toast(`Deleted ${s.length} file${s.length>1?"s":""} ✓`)}
     catch(e){g.disabled=false;g.textContent="Delete";$("#fmMsg").textContent="Couldn’t delete: "+(e.message||e)}}}
+function ytRow(v){if(isAdmin()&&!v.youtube_id)return"";
+  if(v.youtube_id)return `<a class="prow ytdone" href="https://studio.youtube.com/video/${esc(v.youtube_id)}/edit" target="_blank" rel="noopener"><span class="pi red"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.2 12z"/></svg></span><span class="pt"><b>In YouTube Studio</b><small>Private draft · tap to open and publish</small></span><span class="chev">↗</span></a>`;
+  if(!v.storage_path)return"";
+  return `<button class="prow" data-yt="${v.id}"><span class="pi red"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.2 12z"/></svg></span><span class="pt"><b>Send to YouTube Studio</b><small>Uploads with your title, description & tags</small></span><span class="chev">›</span></button>`}
+async function ytStatus(){try{const r=await fetch(R2+"/yt/status",{headers:{Authorization:"Bearer "+await r2Token()}});return r.ok?await r.json():{connected:false}}catch(e){return{connected:false}}}
+async function ytConnect(){const t=await r2Token();location.href=R2+"/yt/start?t="+encodeURIComponent(t)}
+async function ytSend(v){const st=await ytStatus();
+  if(!st.connected){openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Connect YouTube</h2><div class="rc-sub">One time only</div></div><button type="button" class="iconx" id="ycX" aria-label="Close">✕</button></div>
+      <p style="margin:0">Sign in with the Google account that owns your channel. Review Room can then put approved videos into your YouTube Studio as <b>private drafts</b>. Nothing goes public until you publish it.</p>
+      <div class="tip">${PI.check}<span>Google may say the app isn’t verified yet. Tap <b>Advanced → Go to Review Room</b> to continue.</span></div>
+      <button class="btn primary lg" id="ycGo"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.2 12z"/></svg> Connect YouTube</button>`,()=>{$("#ycX").onclick=closeSheet;$("#ycGo").onclick=ytConnect});return}
+  openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Send to YouTube Studio</h2><div class="rc-sub">Channel: ${esc(st.channel||"your channel")}</div></div><button type="button" class="iconx" id="ysX" aria-label="Close">✕</button></div>
+    <div class="shcard"><div class="shprev">${esc([v.post_title||(v.title_options||[])[0]||v.title,v.post_desc,v.post_hashtags,v.post_tags&&"Tags: "+v.post_tags].filter(Boolean).join("\n\n"))}</div></div>
+    <p class="small muted" style="margin:0">It arrives as a <b>private draft</b>. Open YouTube Studio to check it and press Publish (or schedule it).</p>
+    <button class="btn primary lg" id="ysGo"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.2 12z"/></svg><span>Send to YouTube Studio</span></button><div class="msg" id="ysMsg"></div>`,
+  ()=>{$("#ysX").onclick=closeSheet;$("#ysGo").onclick=async()=>{const b=$("#ysGo"),lb=b.querySelector("span");b.disabled=true;lb.textContent="Uploading… (keep this open, about a minute)";$("#ysMsg").textContent="";
+    try{const r=await fetch(R2+"/yt/upload",{method:"POST",headers:{Authorization:"Bearer "+await r2Token(),"Content-Type":"application/json"},body:JSON.stringify({video:v.id})});const j=await r.json();
+      if(!r.ok){if(j.error==="connect"){closeSheet();setTimeout(()=>ytSend(v),300);return}throw new Error(j.error||"Upload failed")}
+      closeSheet();await load();render();toast("✓ In your YouTube Studio as a private draft");setTimeout(()=>window.open(j.studio,"_blank","noopener"),400)}
+    catch(e){b.disabled=false;lb.textContent="Try again";$("#ysMsg").textContent=e.message}}})}
 async function storageMeter(){const box=$("#storeBox");if(!box||!isAdmin())return;
   const {data,error}=await sb.rpc("storage_usage");if(error||!data){box.hidden=true;return}
   const mb=data.reduce((a,x)=>a+Number(x.mb||0),0),pct=Math.min(100,mb/1024*100);
@@ -1173,7 +1195,7 @@ function clientVideo(v){
     const rate=v.rating?`<div class="rate1"><span>Thanks for rating us</span><span class="starsTxt">${"★".repeat(v.rating)}</span></div>`
       :`<div class="rate1"><span>How did we do?</span><div class="stars sm">${[1,2,3,4,5].map(i=>`<button data-star="${i}" data-rv="${v.id}" aria-label="${i} star${i>1?"s":""}">★</button>`).join("")}</div></div>`;
     return `<article class="card video rise">${head}
-     <div class="wonfirst"><div class="wonrow"><span class="pi green">${PI.check}</span><span class="pt"><b>Final video ready</b><small>${finalHref(v)?"Full quality · ":""}Approved ${ago(v.updated_at||v.created_at)} · v${v.version}</small></span>${dl}</div>${planCard(v)}</div>
+     <div class="wonfirst"><div class="wonrow"><span class="pi green">${PI.check}</span><span class="pt"><b>Final video ready</b><small>${finalHref(v)?"Full quality · ":""}Approved ${ago(v.updated_at||v.created_at)} · v${v.version}</small></span>${dl}</div>${planCard(v)}${ytRow(v)}</div>
      ${playerHtml(v)}
      <div class="vbody">
       <div class="after">${postCard(v)}${rate}</div>
@@ -1317,7 +1339,10 @@ function accountSheet(){
    ${standalone?"":`<div class="card" style="padding:14px"><b>Use it like an app</b><p class="small muted" style="margin:6px 0 0">iPhone: open this site in Safari, tap ⋯ (bottom right) → Share → “Add to Home Screen”.<br>Android: tap “Install”, or the browser menu → “Install app”.<br>You’ll stay signed in on this device.</p></div>`}
    <details class="card" style="padding:14px"><summary style="font-weight:600;cursor:pointer">Change password</summary>
      <div style="display:grid;gap:10px;margin-top:12px"><input class="input" id="np1" type="password" autocomplete="new-password" placeholder="New password (6+ characters)"><input class="input" id="np2" type="password" autocomplete="new-password" placeholder="Type it again"><button class="btn primary" id="npGo">Save new password</button><div class="msg" id="npMsg"></div></div></details>
-   <button class="btn lg block" id="sOut">Sign out</button>`,()=>{$("#sOut").onclick=signOut;$("#aX").onclick=closeSheet;
+   ${isAdmin()?"":`<div class="card" style="padding:14px;display:flex;align-items:center;gap:12px"><span class="pi red"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.2 12z"/></svg></span><div style="flex:1;min-width:0"><b>YouTube</b><div class="small muted" id="ytAcc">Checking…</div></div><button class="btn sm" id="ytAccBtn" hidden></button></div>`}
+   <button class="btn lg block" id="sOut">Sign out</button>`,()=>{$("#sOut").onclick=signOut;
+     if($("#ytAcc"))ytStatus().then(st=>{const b=$("#ytAccBtn");$("#ytAcc").textContent=st.connected?"Connected: "+(st.channel||"your channel"):"Not connected";b.hidden=false;b.textContent=st.connected?"Disconnect":"Connect";
+       b.onclick=async()=>{if(!st.connected)return ytConnect();b.disabled=true;await fetch(R2+"/yt/disconnect",{method:"POST",headers:{Authorization:"Bearer "+await r2Token()}});$("#ytAcc").textContent="Not connected";b.textContent="Connect";b.disabled=false;st.connected=false;toast("YouTube disconnected")}});$("#aX").onclick=closeSheet;
      $("#npGo").onclick=async()=>{const a=$("#np1").value,b=$("#np2").value,m=$("#npMsg");m.className="msg";if(a.length<6){m.textContent="Use at least 6 characters.";return}if(a!==b){m.textContent="The passwords don’t match.";return}
        $("#npGo").disabled=true;const {error}=await sb.auth.updateUser({password:a});$("#npGo").disabled=false;if(error){m.textContent=error.message;return}m.className="msg good";m.textContent="Password changed ✓";$("#np1").value=$("#np2").value=""}});
 }
@@ -1536,6 +1561,7 @@ function wire(){
     const o=versions.find(x=>x.video_id===id&&x.version===ver);
     if(o&&ver!==v.version&&!vurls[o.id]){render();if(o.storage_path&&isR2(o.storage_path)){const m=await r2Sign([o.storage_path]);if(m[o.storage_path.slice(3)])vurls[o.id]=m[o.storage_path.slice(3)]}else if(o.storage_path){const {data}=await sb.storage.from("videos").createSignedUrl(o.storage_path,60*60*6);if(data)vurls[o.id]=data.signedUrl}else if(o.link&&/^https:/i.test(o.link)){window.open(o.link,"_blank","noopener")}}
     render()});
+  on("[data-yt]",b=>ytSend(videos.find(x=>x.id===b.dataset.yt)));
   on("[data-ptitle]",async b=>{const id=b.dataset.ptitle,t=b.dataset.t;const v=videos.find(x=>x.id===id);v.post_title=t;render();const {error}=await sb.rpc("choose_title",{vid:id,t});if(error)toast("Couldn’t save the title choice.",true)});
   on("[data-pcopy]",async b=>{const v=videos.find(x=>x.id===b.dataset.pv);const k=b.dataset.pcopy;const t=v.post_title||(v.title_options||[])[0]||"";
     const txt=k==="title"?t:k==="desc"?v.post_desc:k==="tags"?v.post_tags:k==="hash"?v.post_hashtags:[t&&"Title: "+t,v.post_desc&&"Description:\n"+v.post_desc,v.post_tags&&"Tags: "+v.post_tags,v.post_hashtags&&"Hashtags: "+v.post_hashtags].filter(Boolean).join("\n\n");
