@@ -1562,6 +1562,7 @@ function wire(){
     if(o&&ver!==v.version&&!vurls[o.id]){render();if(o.storage_path&&isR2(o.storage_path)){const m=await r2Sign([o.storage_path]);if(m[o.storage_path.slice(3)])vurls[o.id]=m[o.storage_path.slice(3)]}else if(o.storage_path){const {data}=await sb.storage.from("videos").createSignedUrl(o.storage_path,60*60*6);if(data)vurls[o.id]=data.signedUrl}else if(o.link&&/^https:/i.test(o.link)){window.open(o.link,"_blank","noopener")}}
     render()});
   on("[data-yt]",b=>ytSend(videos.find(x=>x.id===b.dataset.yt)));
+  on("[data-pedit]",b=>postEdit(videos.find(x=>x.id===b.dataset.pedit)));
   on("[data-ptitle]",async b=>{const id=b.dataset.ptitle,t=b.dataset.t;const v=videos.find(x=>x.id===id);v.post_title=t;render();const {error}=await sb.rpc("choose_title",{vid:id,t});if(error)toast("Couldn’t save the title choice.",true)});
   on("[data-pcopy]",async b=>{const v=videos.find(x=>x.id===b.dataset.pv);const k=b.dataset.pcopy;const t=v.post_title||(v.title_options||[])[0]||"";
     const txt=k==="title"?t:k==="desc"?v.post_desc:k==="tags"?v.post_tags:k==="hash"?v.post_hashtags:[t&&"Title: "+t,v.post_desc&&"Description:\n"+v.post_desc,v.post_tags&&"Tags: "+v.post_tags,v.post_hashtags&&"Hashtags: "+v.post_hashtags].filter(Boolean).join("\n\n");
@@ -1665,9 +1666,22 @@ const postShort=d=>{const t=new Date(d),now=new Date(),tm=new Date(now);tm.setDa
 const postWhen=d=>{const t=new Date(d);return t.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"})+" · "+t.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})};
 function postText(v){const t=v.post_title||(v.title_options&&v.title_options[0])||"";return [t,v.post_desc,v.post_hashtags].filter(x=>x&&x.trim()).join("\n\n")}
 function hasPost(v){return !!((v.title_options&&v.title_options.length)||v.post_desc||v.post_tags||v.post_hashtags)}
-function postCard(v){if(!hasPost(v))return"";const ts=v.title_options||[];const cur=v.post_title||(ts.length===1?ts[0]:"");
+function postEdit(v){const ts=v.title_options||[];
+  openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Edit posting details</h2><div class="rc-sub">${esc(v.title||"")}</div></div><button type="button" class="iconx" id="peX" aria-label="Close">✕</button></div>
+    <div class="field"><label>Titles</label>${[0,1,2].map(i=>`<input class="input" id="peT${i}" placeholder="${i?"Another title (optional)":"Title"}" value="${esc(ts[i]||"")}" style="margin-bottom:6px">`).join("")}</div>
+    <div class="field"><label for="peD">Description</label><textarea class="input" id="peD" rows="5">${esc(v.post_desc||"")}</textarea></div>
+    <div class="field"><label for="peG">Tags <span class="muted">(comma separated)</span></label><input class="input" id="peG" value="${esc(v.post_tags||"")}"></div>
+    <div class="field"><label for="peH">Hashtags</label><input class="input" id="peH" value="${esc(v.post_hashtags||"")}"></div>
+    <button class="btn primary lg block" id="peGo">Save</button><div class="msg" id="peMsg"></div>`,
+  ()=>{$("#peX").onclick=closeSheet;$("#peGo").onclick=async()=>{const b=$("#peGo");b.disabled=true;
+    const titles=[0,1,2].map(i=>$("#peT"+i).value.trim()).filter(Boolean),d=$("#peD").value.trim(),tg=$("#peG").value.trim(),hs=$("#peH").value.trim();
+    const {error}=await sb.rpc("set_post_details",{vid:v.id,titles,d,tg,hs,pt:v.post_title||""});
+    if(error){b.disabled=false;$("#peMsg").textContent="Couldn’t save. Try again.";return}
+    Object.assign(v,{title_options:titles.length?titles:null,post_desc:d||null,post_tags:tg||null,post_hashtags:hs||null,post_title:titles.includes(v.post_title)?v.post_title:(titles[0]||null)});
+    closeSheet();render();toast("✓ Posting details saved")}})}
+function postCard(v){if(!hasPost(v))return v.status==="approved"?`<button class="prow" data-pedit="${v.id}"><span class="pi blue">${PI.copy}</span><span class="pt"><b>Add posting details</b><small>Title, description, tags</small></span><span class="chev">›</span></button>`:"";const ts=v.title_options||[];const cur=v.post_title||(ts.length===1?ts[0]:"");
   const row=(label,val,key)=>val?`<div class="prow2"><div class="pl">${label}</div><div class="pv">${esc(val)}</div><button class="pcopy" data-pcopy="${key}" data-pv="${v.id}">${PI.copy}<span>Copy</span></button></div>`:"";
-  return `<div class="postcard"><div class="pc-head"><b>Ready to post</b><span>Copy these into YouTube, Instagram or Facebook</span></div>
+  return `<div class="postcard"><div class="pc-head" style="position:relative"><b>Ready to post</b><span>Copy these into YouTube, Instagram or Facebook</span><button class="btn sm" data-pedit="${v.id}" style="position:absolute;top:0;right:0">Edit</button></div>
     ${ts.length?`<div class="prow2"><div class="pl">Title${ts.length>1?"<small>tap to choose</small>":""}</div><div class="pv">${ts.map(t=>`<button class="topt ${t===cur?"on":""}" data-ptitle="${v.id}" data-t="${esc(t)}"><i></i><span>${esc(t)}</span></button>`).join("")}</div><button class="pcopy" data-pcopy="title" data-pv="${v.id}">${PI.copy}<span>Copy</span></button></div>`:""}
     ${row("Description",v.post_desc,"desc")}${row("Tags",v.post_tags,"tags")}${row("Hashtags",v.post_hashtags,"hash")}
     <button class="btn primary block" data-pcopy="all" data-pv="${v.id}">${PI.copy}Copy everything</button></div>`}
