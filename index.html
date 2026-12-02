@@ -1389,7 +1389,7 @@ function adminVideoDetail(){
     ${cmpBtn(v)}
     ${v.post_at?`<div class="note-from"><div class="label">Client’s posting plan</div><p>${v.posted?"✓ Posted · ":""}${esc(postWhen(v.post_at))}${v.platforms&&v.platforms.length?" on "+esc(v.platforms.join(", ")):""}${v.caption?"<br><span class=small>“"+esc(v.caption)+"”</span>":""}</p></div>`:""}
     ${v.rating?`<div class="note-from"><div class="label">Client rating</div><p><span class="starsTxt">${"★".repeat(v.rating)}${"☆".repeat(5-v.rating)}</span>${v.testimonial?"<br>“"+esc(v.testimonial)+"”":""}</p></div>`:""}
-    ${v.message?`<div class="note-from"><div class="label">Your message to the client</div><p>${esc(v.message)}</p></div>`:""}
+    ${v.message?`<div class="note-from" style="position:relative"><div class="label">Your message to the client</div><button class="btn sm" data-msgedit="${v.id}" style="position:absolute;top:8px;right:8px">Edit</button><p style="padding-right:56px">${esc(v.message)}</p></div>`:""}
     ${scrubHtml(v,vn)}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn ${v.status==="changes"?"primary":""}" data-newversion="${v.id}">Upload new version</button>
@@ -1562,6 +1562,15 @@ function wire(){
     if(o&&ver!==v.version&&!vurls[o.id]){render();if(o.storage_path&&isR2(o.storage_path)){const m=await r2Sign([o.storage_path]);if(m[o.storage_path.slice(3)])vurls[o.id]=m[o.storage_path.slice(3)]}else if(o.storage_path){const {data}=await sb.storage.from("videos").createSignedUrl(o.storage_path,60*60*6);if(data)vurls[o.id]=data.signedUrl}else if(o.link&&/^https:/i.test(o.link)){window.open(o.link,"_blank","noopener")}}
     render()});
   on("[data-yt]",b=>ytSend(videos.find(x=>x.id===b.dataset.yt)));
+  on("[data-msgedit]",b=>{const v=videos.find(x=>x.id===b.dataset.msgedit);
+    openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Edit message</h2><div class="rc-sub">${esc(v.title||"")}</div></div><button type="button" class="iconx" id="meX" aria-label="Close">✕</button></div>
+      <textarea class="input" id="meT" rows="5">${esc(v.message||"")}</textarea>
+      <button class="btn primary lg block" id="meGo">Save</button><div class="msg" id="meMsg"></div>`,
+    ()=>{$("#meX").onclick=closeSheet;const t=$("#meT");t.focus();t.setSelectionRange(t.value.length,t.value.length);
+      $("#meGo").onclick=async()=>{const m=t.value.trim()||null;$("#meGo").disabled=true;
+        const {error}=await sb.from("videos").update({message:m}).eq("id",v.id);
+        if(error){$("#meGo").disabled=false;$("#meMsg").textContent="Couldn’t save. Try again.";return}
+        v.message=m;closeSheet();render();toast("✓ Message updated")}})});
   on("[data-pedit]",b=>postEdit(videos.find(x=>x.id===b.dataset.pedit)));
   on("[data-ptitle]",async b=>{const id=b.dataset.ptitle,t=b.dataset.t;const v=videos.find(x=>x.id===id);v.post_title=t;render();const {error}=await sb.rpc("choose_title",{vid:id,t});if(error)toast("Couldn’t save the title choice.",true)});
   on("[data-pcopy]",async b=>{const v=videos.find(x=>x.id===b.dataset.pv);const k=b.dataset.pcopy;const t=v.post_title||(v.title_options||[])[0]||"";
