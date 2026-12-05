@@ -1004,7 +1004,7 @@ async function boot(){
   const {data:prof}=await sb.from("profiles").select("*").eq("id",session.user.id).single();
   me=prof||{id:session.user.id,email:session.user.email,role:"client",name:session.user.email.split("@")[0]};
   if(me.role==="admin"&&String(me.email).toLowerCase()!==ADMIN_EMAIL)me.role="client";
-  $("#authView").hidden=true;$("#appView").hidden=false;$("#appView").classList.toggle("client",!isAdmin());
+  $("#authView").hidden=true;$("#appView").hidden=false;if(pushOK()&&Notification.permission==="granted")pushSave();$("#appView").classList.toggle("client",!isAdmin());
   $("#meAv").textContent=$("#topAv").textContent=initials(me.name);$("#meName").textContent=me.name||me.email;$("#meRole").textContent=isAdmin()?"Admin":"Client";
   view=isAdmin()?"overview":"home";
   {const y=new URLSearchParams(location.search).get("yt");if(y){history.replaceState(null,"",location.pathname);setTimeout(()=>toast(y==="connected"?"✓ YouTube connected. Tap Send to YouTube Studio again.":y==="cancelled"?"YouTube connection cancelled":"Couldn’t connect YouTube. Try again.",y!=="connected"),900)}}
@@ -1131,7 +1131,7 @@ function render(fromLive){
   if(isAdmin())renderNav();
   // keep every existing video element (and its position) across refreshes
   const keep={};document.querySelectorAll("#main video[data-id]").forEach(v=>keep[v.dataset.id]=v);
-  const html=isAdmin()?(openVideo?adminVideoDetail():{overview:adminOverview,videos:adminVideos,clients:adminClients}[view]()):clientHome();
+  const html=(openVideo?"":pushCard())+(isAdmin()?(openVideo?adminVideoDetail():{overview:adminOverview,videos:adminVideos,clients:adminClients}[view]()):clientHome());
   $("#main").innerHTML=html;
   $("#main").querySelectorAll("video[data-id]").forEach(n=>{const old=keep[n.dataset.id];if(old&&old.getAttribute("src")===n.getAttribute("src"))n.replaceWith(old)});
   wire();syncTopCal();if(isAdmin()&&view==="overview"&&!openVideo)storageMeter();
@@ -1340,7 +1340,7 @@ function changeSheet(v,vid){
       let {error}=await sb.from("corrections").insert({video_id:v.id,type,time_label:time,seconds:at1,note,version:v.version,audio_path,mark_path,opt:hasOpts(v)?(opt[v.id]==="b"?"b":"a"):null});
       if(!error&&v.status!=="approved")({error}=await sb.rpc("set_video_status",{vid:v.id,new_status:"changes"}));
       if(error){b.disabled=false;b.classList.remove("busy");$("#sMsg").textContent="Couldn’t send. Check your connection and try again.";return}
-      sent++;ctab="changes";
+      sent++;ctab="changes";if(!isAdmin())notify(v.id,"changes");
       $("#sCount").hidden=false;$("#sCount").textContent=`✓ ${sent} sent`;
       $("#sNote").value="";$("#sNote").style.height="";$("#sIssue").value="";$("#sIssue").onchange();blob=null;idle();markBlob=null;showMark();cats=new Set(["clip"]);syncCats();
       sh.classList.remove("typing");document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
@@ -1502,17 +1502,29 @@ function wireVideoForm(v,mode){
       const now=new Date().toISOString();
       const row=mode==="new"?{client_id,title,storage_path,link:file?null:link,final_link,message,due_date,version:1,status:"pending",updated_at:now,...altCols,...postCols}
         :{storage_path,link:file?null:link,final_link,message,due_date,version:v.version+1,status:"pending",updated_at:now,...altCols,...postCols};
-      const {error}=mode==="new"?await sb.from("videos").insert(row):await sb.from("videos").update(row).eq("id",v.id);
+      const {data:ins,error}=mode==="new"?await sb.from("videos").insert(row).select("id").single():await sb.from("videos").update(row).eq("id",v.id);
       if(error){await removeFiles([storage_path,alt_storage_path]);throw error}
       if(mode==="version"&&v.alt_storage_path)await removeFiles([v.alt_storage_path]);
       if(mode==="version"&&(v.storage_path||v.link))await sb.from("video_versions").insert({video_id:v.id,version:v.version,storage_path:v.storage_path,link:v.link});
       if(mode==="version")delete vsel[v.id];
+      notify(mode==="new"?ins.id:v.id,mode==="new"?"new":"version");
       closeSheet();await load();render();toast(mode==="new"?"Sent. Your client can watch it now.":"Version "+(v.version+1)+" sent to the client.");
     }catch(err){m.textContent="Something went wrong: "+(err.message||err);b.disabled=false;b.textContent=mode==="edit"?"Save":"Send to client"}
   };
 }
 const R2="https://reviewroom-storage.reviewroom-charl.workers.dev";
 const isR2=x=>typeof x==="string"&&x.startsWith("r2:");
+const PUSH_KEY="BLXJEjX7xaJxcl2I1D97Ry469vbxyVPD5NOyiLQfYuFgzYJUonDkTyNRULBhsyhazabMKJnpg4Qx6KmKRc9wLe0";
+const pushOK=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+function notify(vid,kind){r2Token().then(t=>fetch(R2+"/push",{method:"POST",headers:{Authorization:"Bearer "+t,"Content-Type":"application/json"},body:JSON.stringify({video:vid,kind})})).catch(()=>{})}
+async function pushSave(){try{const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+  if(!sub){const k=Uint8Array.from(atob(PUSH_KEY.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k})}
+  const {error}=await sb.from("push_subs").upsert({endpoint:sub.endpoint,sub:sub.toJSON(),user_id:me.id});return !error}catch(e){return false}}
+async function pushOn(){if(!pushOK())return;const p=await Notification.requestPermission();
+  if(p!=="granted"){toast(p==="denied"?"Notifications are blocked. Turn them on in your phone settings for this app.":"Notifications not turned on",true);render();return}
+  toast(await pushSave()?"✓ Notifications on":"Couldn’t turn on notifications. Try again.",false);render()}
+function pushCard(){if(!me||!pushOK()||Notification.permission!=="default")return"";try{if(localStorage.getItem("rr-push-no"))return""}catch(e){}
+  return `<div class="card" style="display:flex;align-items:center;gap:12px;padding:14px;margin-bottom:12px"><span class="pi blue" style="flex:none">🔔</span><div style="flex:1;min-width:0"><b>Get notified</b><div class="small muted">${isAdmin()?"When a client approves or asks for changes":"When a new video is ready for you"}</div></div><button class="btn primary sm" data-push="on">Turn on</button><button class="iconx" data-push="no" aria-label="Not now">✕</button></div>`}
 async function r2Token(){const {data:{session}}=await sb.auth.getSession();return session?session.access_token:""}
 async function r2Sign(keys){keys=[...new Set(keys.filter(isR2).map(k=>k.slice(3)))];if(!keys.length)return{};
   try{const r=await fetch(R2+"/sign",{method:"POST",headers:{Authorization:"Bearer "+await r2Token(),"Content-Type":"application/json"},body:JSON.stringify({keys})});const j=await r.json();return j.urls||{}}catch(e){return{}}}
@@ -1547,6 +1559,7 @@ function replySheet(n){
 // ================= events =================
 function wire(){
   const main=$("#main");
+  main.querySelectorAll("[data-push]").forEach(b=>b.onclick=()=>{if(b.dataset.push==="on")pushOn();else{try{localStorage.setItem("rr-push-no","1")}catch(e){}render()}});
   main.querySelectorAll("video[data-id]").forEach(vid=>{const sc=main.querySelector(`[data-scrub="${vid.dataset.id}"]`);if(!sc)return;
     const upd=()=>{const d=vid.duration||0;sc.querySelector(".fill").style.width=(d?vid.currentTime/d*100:0)+"%";sc.querySelectorAll(".mk").forEach(m=>m.style.left=(d?Math.min(100,+m.dataset.t/d*100):0)+"%")};
     vid.addEventListener("loadedmetadata",upd);vid.addEventListener("timeupdate",upd);upd();
@@ -1901,6 +1914,7 @@ function celebrate(el){try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}
     d.style.cssText=`left:${cx}px;top:${cy}px;background:${cols[i%5]};--dx:${Math.cos(a)*sp}px;--dy:${Math.sin(a)*sp-120}px;--rot:${Math.random()*720}deg`;
     document.body.appendChild(d);setTimeout(()=>d.remove(),1100)}}
 async function setStatus(id,s,msg){const {error}=await sb.rpc("set_video_status",{vid:id,new_status:s});if(error){toast("Couldn’t save. Check your connection.",true);return false}
+  if(!isAdmin()&&s==="approved")notify(id,"approved");
   if(!isAdmin())ctab=s==="approved"?"approved":"review";await load();render();if(msg)toast(msg);return true}
 
 // ================= sheet =================
