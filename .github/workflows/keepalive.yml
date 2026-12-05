@@ -12,8 +12,8 @@ jobs:
       - name: Ping database
         run: |
           code=$(curl -s -o /tmp/out -w "%{http_code}" -X POST \
-            "https://dgboklhxjwhjhyreicgw.supabase.co/rest/v1/rpc/ping" \
-            -H "apikey: sb_publishable_p48r7zHh-k78C8_0X8L5Sw_e5tE9SqS" \
+            "https://alcvduwqbhzrexbvfoca.supabase.co/rest/v1/rpc/ping" \
+            -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFsY3ZkdXdxYmh6cmV4YnZmb2NhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0ODU1MDgsImV4cCI6MjExMjA2MTUwOH0.f_DRn44rqO2UzgnvxXfObHERae9aENUR3j7zdzu9doc" \
             -H "Content-Type: application/json" -d '{}')
           cat /tmp/out; echo; echo "HTTP $code"
           test "$code" = "200"

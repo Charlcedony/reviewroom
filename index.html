@@ -889,8 +889,8 @@ body.composing .main{padding-bottom:100vh!important}
 "use strict";
 // ================= config =================
 const ADMIN_EMAIL="charlcedony1999@gmail.com";
-const SUPABASE_URL="https://dgboklhxjwhjhyreicgw.supabase.co";
-const SUPABASE_KEY="sb_publishable_p48r7zHh-k78C8_0X8L5Sw_e5tE9SqS"; // public key; data protected by database rules
+const SUPABASE_URL="https://alcvduwqbhzrexbvfoca.supabase.co";
+const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFsY3ZkdXdxYmh6cmV4YnZmb2NhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0ODU1MDgsImV4cCI6MjExMjA2MTUwOH0.f_DRn44rqO2UzgnvxXfObHERae9aENUR3j7zdzu9doc"; // public key; data protected by database rules
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:"reviewroom-auth"}});
 const CATS={clip:{label:"Clip",hint:"Cuts, order, timing",ic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg>',c:"var(--clip)"},text:{label:"Text",hint:"Titles, captions",ic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg>',c:"var(--text)"},images:{label:"Images",hint:"Pictures, graphics",ic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>',c:"var(--img)"}};
 const CLIENT_STATUS={pending:"Needs your review",changes:"We’re making your changes",approved:"Approved"};
