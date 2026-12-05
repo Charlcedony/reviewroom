@@ -1622,6 +1622,7 @@ function wire(){
     if(error)return toast("Couldn’t start the download.",true);if(standalone)window.open(data.signedUrl,"_blank");else location.href=data.signedUrl;toast("Downloading…")});
   on("[data-star]",b=>rateSheet(videos.find(x=>x.id===b.dataset.rv),+b.dataset.star));
   on("[data-nudge]",b=>{const v=videos.find(x=>x.id===b.dataset.nudge);const c=profiles.find(x=>x.id===v.client_id);const first=((c&&c.name)||"").split(" ")[0];
+    notify(v.id,"remind");toast("🔔 Reminder sent to their phone (if notifications are on)");
     waOpen(`Hi${first?" "+first:""}! Just a gentle reminder 🙂 “${v.title}” is waiting for your review. It only takes a minute:\n${shareLink(v)}`,v.title)});
   on("[data-msg]",b=>{const v=videos.find(x=>x.id===b.dataset.msg);
     openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Message the team</h2><div class="rc-sub">${esc(v.title)}</div></div><button type="button" class="iconx" id="mX" aria-label="Close">✕</button></div>
