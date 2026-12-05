@@ -1091,6 +1091,21 @@ async function ytSend(v){const st=await ytStatus();
       if(!r.ok){if(j.error==="connect"){closeSheet();setTimeout(()=>ytSend(v),300);return}throw new Error(j.error||"Upload failed")}
       closeSheet();await load();render();toast("✓ In your YouTube Studio as a private draft");setTimeout(()=>window.open(j.studio,"_blank","noopener"),400)}
     catch(e){b.disabled=false;lb.textContent="Try again";$("#ysMsg").textContent=e.message}}})}
+async function moveOld(){
+  const vs=(await sb.from("videos").select("id,storage_path,alt_storage_path")).data||[],vv=(await sb.from("video_versions").select("id,storage_path")).data||[];
+  const old=p=>p&&!p.startsWith("r2:")&&!/^https?:/.test(p);const paths=[...new Set([...vs.flatMap(v=>[v.storage_path,v.alt_storage_path]),...vv.map(v=>v.storage_path)].filter(old))];
+  openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Move to Cloudflare</h2><div class="rc-sub">${paths.length} old file${paths.length===1?"":"s"} to move</div></div><button type="button" class="iconx" id="mvX" aria-label="Close">✕</button></div>
+    <p style="margin:0">Each file is copied to Cloudflare, checked, and only then the app switches to the copy. The originals are <b>not deleted</b>.</p>
+    <button class="btn primary lg block" id="mvGo" ${paths.length?"":"disabled"}>${paths.length?"Start moving":"Nothing to move"}</button><div class="small" id="mvLog" style="white-space:pre-wrap;max-height:40vh;overflow:auto"></div>`,
+  ()=>{$("#mvX").onclick=closeSheet;$("#mvGo").onclick=async()=>{const b=$("#mvGo"),log=$("#mvLog");b.disabled=true;let ok=0,bad=0;const t=await r2Token();
+    for(const [i,p] of paths.entries()){b.textContent=`Moving ${i+1} of ${paths.length}… keep this open`;
+      try{const r=await fetch(R2+"/migrate",{method:"POST",headers:{Authorization:"Bearer "+t,"Content-Type":"application/json"},body:JSON.stringify({path:p})});const j=await r.json();
+        if(!r.ok||!j.ok)throw new Error(j.error||"failed");const np="r2:"+p;
+        for(const v of vs){if(v.storage_path===p){const e=(await sb.from("videos").update({storage_path:np}).eq("id",v.id)).error;if(e)throw e}if(v.alt_storage_path===p){const e=(await sb.from("videos").update({alt_storage_path:np}).eq("id",v.id)).error;if(e)throw e}}
+        for(const v of vv)if(v.storage_path===p){const e=(await sb.from("video_versions").update({storage_path:np}).eq("id",v.id)).error;if(e)throw e}
+        ok++;log.textContent+=`✓ ${p.split("/").pop()}\n`}
+      catch(e){bad++;log.textContent+=`✕ ${p.split("/").pop()}: ${e.message||e} (still works from the old copy)\n`}}
+    b.textContent=bad?`Done: ${ok} moved, ${bad} not moved. Tap to retry`:`Done: all ${ok} moved ✓`;b.disabled=!bad;if(bad)b.onclick=()=>{closeSheet();moveOld()};await load();render()}})}
 async function storageMeter(){const box=$("#storeBox");if(!box||!isAdmin())return;
   const {data,error}=await sb.rpc("storage_usage");if(error||!data){box.hidden=true;return}
   const mb=data.reduce((a,x)=>a+Number(x.mb||0),0),pct=Math.min(100,mb/1024*100);
@@ -1098,7 +1113,7 @@ async function storageMeter(){const box=$("#storeBox");if(!box||!isAdmin())retur
   $("#stTxt").textContent=mb.toFixed(0)+" MB of 1 GB";$("#stBar").style.width=pct+"%";$("#stBar").className=pct>85?"bad":pct>65?"warn":"";
   const old=versions.filter(x=>x.storage_path&&videos.some(v=>v.id===x.video_id&&v.status==="approved"));
   const stale=videos.filter(v=>v.share_code&&v.status==="approved"&&v.post_at&&new Date(v.post_at)<Date.now()-30*864e5);
-  const unused=videos.filter(v=>v.chosen&&v.alt_storage_path&&v.status==="approved");const n=old.length+stale.length+unused.length;$("#stFiles").onclick=filesSheet;const cl={dataset:{},set textContent(x){},onclick:null,set disabled(x){},set hidden(x){}};
+  const unused=videos.filter(v=>v.chosen&&v.alt_storage_path&&v.status==="approved");const n=old.length+stale.length+unused.length;$("#stFiles").onclick=filesSheet;if($("#stMove"))$("#stMove").onclick=moveOld;const cl={dataset:{},set textContent(x){},onclick:null,set disabled(x){},set hidden(x){}};
   $("#stHint").textContent=n?`${old.length} old version file${old.length===1?"":"s"} on approved videos can be removed`:pct>65?"Getting full: delete finished projects you no longer need":"Free plan: 1 GB";
   cl.onclick=async()=>{if(cl.dataset.c!=="1"){cl.dataset.c="1";cl.textContent="Tap again to confirm";setTimeout(()=>{cl.dataset.c="";cl.textContent="Free up space"},3500);return}
     cl.disabled=true;cl.textContent="Cleaning…";
@@ -1354,7 +1369,7 @@ function adminOverview(){
   const h=new Date().getHours(),greet=h<12?"Good morning":h<17?"Good afternoon":"Good evening";
   return `<div class="head"><div><div class="label">${new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})}</div><h1>${greet}</h1></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-addclient>Add client</button><button class="btn primary" data-newvideo>Send video for review</button></div></div>
-  <div class="card storage" id="storeBox"><div class="st-top"><b>Storage</b><span id="stTxt">Checking…</span></div><div class="st-bar"><i id="stBar"></i></div><div class="small muted" id="stR2"></div><div class="st-foot"><span class="small muted" id="stHint">Free plan: 1 GB</span><button class="btn sm" id="stFiles">Manage files</button></div></div>
+  <div class="card storage" id="storeBox"><div class="st-top"><b>Storage</b><span id="stTxt">Checking…</span></div><div class="st-bar"><i id="stBar"></i></div><div class="small muted" id="stR2"></div><div class="st-foot"><span class="small muted" id="stHint">Free plan: 1 GB</span><button class="btn sm" id="stMove">Move to Cloudflare</button> <button class="btn sm" id="stFiles">Manage files</button></div></div>
   <div class="stats"><div class="card stat fix"><div class="label">Needs your action</div><div class="n">${needs.length}</div></div>
    <div class="card stat acc"><div class="label">Waiting on client</div><div class="n">${waiting.length}</div></div>
    <div class="card stat ok"><div class="label">Approved</div><div class="n">${appr.length}</div></div>
@@ -1511,7 +1526,7 @@ async function r2Upload(key,file,onp){const t=await r2Token();
     x.onload=()=>x.status<300?res():rej(new Error((()=>{try{return JSON.parse(x.responseText).error}catch(e){return"Upload failed ("+x.status+")"}})()));
     x.onerror=()=>rej(new Error("Network error"));x.send(file)})}
 // files over 50 MB go to Cloudflare R2 (up to 100 MB); smaller ones stay in Supabase
-async function smartUpload(path,file,onp){if(file.size>50*1048576){await r2Upload(path,file,onp);return "r2:"+path}await uploadWithProgress(path,file,onp);return path}
+async function smartUpload(path,file,onp){await r2Upload(path,file,onp);return "r2:"+path}
 async function uploadWithProgress(path,file,onp){
   const {data:{session}}=await sb.auth.getSession();
   await new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open("POST",`${SUPABASE_URL}/storage/v1/object/videos/${path.split("/").map(encodeURIComponent).join("/")}`);
