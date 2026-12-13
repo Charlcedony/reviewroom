@@ -1526,6 +1526,27 @@ async function pushOn(){if(!pushOK())return;const p=await Notification.requestPe
 function pushCard(){if(!me||!pushOK()||Notification.permission!=="default")return"";try{if(localStorage.getItem("rr-push-no"))return""}catch(e){}
   return `<div class="card" style="display:flex;align-items:center;gap:12px;padding:14px;margin-bottom:12px"><span class="pi blue" style="flex:none">🔔</span><div style="flex:1;min-width:0"><b>Get notified</b><div class="small muted">${isAdmin()?"When a client approves or asks for changes":"When a new video is ready for you"}</div></div><button class="btn primary sm" data-push="on">Turn on</button><button class="iconx" data-push="no" aria-label="Not now">✕</button></div>`}
 async function r2Token(){const {data:{session}}=await sb.auth.getSession();return session?session.access_token:""}
+// Download inside the app (works in the installed app on iPhone and Android): fetch with progress,
+// then save. iPhone: second tap opens the Save Video sheet (Photos). Others: saves to Downloads.
+const dlReady={};
+async function dlVideo(b,v){if(!v||!v.storage_path)return;
+  const name=((v.title||"video").replace(/[^\w\- ]+/g," ").replace(/\s+/g," ").trim()||"video")+".mp4";
+  if(dlReady[v.id]){const f=dlReady[v.id];
+    try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e.name==="AbortError")return}
+    const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000);toast("✓ Saved to your Downloads");return}
+  const label=b.textContent;b.disabled=true;b.textContent="Downloading…";
+  try{let url;
+    if(isR2(v.storage_path)){const m=await r2Sign([v.storage_path]);url=m[v.storage_path.slice(3)]}
+    else{const {data}=await sb.storage.from("videos").createSignedUrl(v.storage_path,600);url=data&&data.signedUrl}
+    if(!url)throw new Error("no link");
+    const r=await fetch(url);if(!r.ok)throw new Error("HTTP "+r.status);
+    const total=+r.headers.get("Content-Length")||0,rd=r.body.getReader(),parts=[];let got=0;
+    for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;if(total)b.textContent="Downloading… "+Math.round(got/total*100)+"%"}
+    const f=new File(parts,name,{type:"video/mp4"});dlReady[v.id]=f;b.disabled=false;
+    const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+    if(ios&&navigator.canShare&&navigator.canShare({files:[f]})){b.textContent="Tap to save video";b.classList.add("pulse");toast("Ready. Tap “Tap to save video”, then Save Video.")}
+    else{b.textContent=label;dlVideo(b,v)}}
+  catch(e){b.disabled=false;b.textContent=label;toast("Download failed. Check your internet and try again.",true)}}
 async function r2Sign(keys){keys=[...new Set(keys.filter(isR2).map(k=>k.slice(3)))];if(!keys.length)return{};
   try{const r=await fetch(R2+"/sign",{method:"POST",headers:{Authorization:"Bearer "+await r2Token(),"Content-Type":"application/json"},body:JSON.stringify({keys})});const j=await r.json();return j.urls||{}}catch(e){return{}}}
 async function r2Delete(paths){const keys=paths.filter(isR2).map(k=>k.slice(3));if(!keys.length)return;
@@ -1615,11 +1636,7 @@ function wire(){
     vid.pause();vid.currentTime=n.seconds||0;vid.scrollIntoView({behavior:"smooth",block:"center"});
     const put=()=>{vid.parentElement.querySelectorAll(".markimg").forEach(x=>x.remove());const bx=vbox(vid);const im=document.createElement("img");im.className="markimg";im.src=aurls[n.mark_path];im.style.cssText=`left:${bx.x}px;top:${bx.y}px;width:${bx.w}px;height:${bx.h}px`;vid.parentElement.appendChild(im);
       vid.addEventListener("play",()=>im.remove(),{once:true})};setTimeout(put,350)});
-  on("[data-dl]",async b=>{const v=videos.find(x=>x.id===b.dataset.dl);
-    if(isR2(v.storage_path)){const u=urls[v.id];if(!u)return toast("Couldn’t start the download.",true);const href=u.url+"&dl="+encodeURIComponent((v.title||"video").replace(/[^\w\- ]+/g,"").trim());if(standalone)window.open(href,"_blank");else location.href=href;toast("Downloading…");return}
-    b.disabled=true;const ext=(v.storage_path.split(".").pop()||"mp4").slice(0,5);
-    const {data,error}=await sb.storage.from("videos").createSignedUrl(v.storage_path,600,{download:(v.title||"video").replace(/[^\w\- ]+/g,"").trim()+"."+ext});b.disabled=false;
-    if(error)return toast("Couldn’t start the download.",true);if(standalone)window.open(data.signedUrl,"_blank");else location.href=data.signedUrl;toast("Downloading…")});
+  on("[data-dl]",b=>dlVideo(b,videos.find(x=>x.id===b.dataset.dl)));
   on("[data-star]",b=>rateSheet(videos.find(x=>x.id===b.dataset.rv),+b.dataset.star));
   on("[data-nudge]",b=>{const v=videos.find(x=>x.id===b.dataset.nudge);const c=profiles.find(x=>x.id===v.client_id);const first=((c&&c.name)||"").split(" ")[0];
     notify(v.id,"remind");toast("🔔 Reminder sent to their phone (if notifications are on)");
