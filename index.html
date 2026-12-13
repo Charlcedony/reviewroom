@@ -1534,8 +1534,8 @@ async function dlVideo(b,v){if(!v||!v.storage_path)return;
   if(dlReady[v.id]){const f=dlReady[v.id];
     try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e.name==="AbortError")return}
     const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000);toast("✓ Saved to your Downloads");return}
-  const label=b.textContent;b.disabled=true;b.textContent="Downloading…";
-  try{let url;
+  const label=b.textContent;b.disabled=true;b.textContent="Downloading…";let url;
+  try{
     if(isR2(v.storage_path)){const m=await r2Sign([v.storage_path]);url=m[v.storage_path.slice(3)]}
     else{const {data}=await sb.storage.from("videos").createSignedUrl(v.storage_path,600);url=data&&data.signedUrl}
     if(!url)throw new Error("no link");
@@ -1546,7 +1546,11 @@ async function dlVideo(b,v){if(!v||!v.storage_path)return;
     const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
     if(ios&&navigator.canShare&&navigator.canShare({files:[f]})){b.textContent="Tap to save video";b.classList.add("pulse");toast("Ready. Tap “Tap to save video”, then Save Video.")}
     else{b.textContent=label;dlVideo(b,v)}}
-  catch(e){b.disabled=false;b.textContent=label;toast("Download failed. Check your internet and try again.",true)}}
+  catch(e){b.disabled=false;b.textContent=label;
+    if(!url){toast("This video file isn’t available to download yet. Please message us.",true);return}
+    // fallback: the browser's own download
+    const sep=url.includes("?")?"&":"?";const href=isR2(v.storage_path)?url+sep+"dl="+encodeURIComponent(name.replace(/\.mp4$/,"")):url;
+    toast("Opening the video. Use Save / Download there.");if(standalone)window.open(href,"_blank");else location.href=href}}
 async function r2Sign(keys){keys=[...new Set(keys.filter(isR2).map(k=>k.slice(3)))];if(!keys.length)return{};
   try{const r=await fetch(R2+"/sign",{method:"POST",headers:{Authorization:"Bearer "+await r2Token(),"Content-Type":"application/json"},body:JSON.stringify({keys})});const j=await r.json();return j.urls||{}}catch(e){return{}}}
 async function r2Delete(paths){const keys=paths.filter(isR2).map(k=>k.slice(3));if(!keys.length)return;
