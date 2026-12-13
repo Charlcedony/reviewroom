@@ -1539,9 +1539,18 @@ async function dlVideo(b,v){if(!v||!v.storage_path)return;
     if(isR2(v.storage_path)){const m=await r2Sign([v.storage_path]);url=m[v.storage_path.slice(3)]}
     else{const {data}=await sb.storage.from("videos").createSignedUrl(v.storage_path,600);url=data&&data.signedUrl}
     if(!url)throw new Error("no link");
-    const r=await fetch(url);if(!r.ok)throw new Error("HTTP "+r.status);
-    const total=+r.headers.get("Content-Length")||0,rd=r.body.getReader(),parts=[];let got=0;
-    for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;if(total)b.textContent="Downloading… "+Math.round(got/total*100)+"%"}
+    // download in 4 MB pieces; each piece retries up to 5 times, so a brief signal drop doesn't break it
+    const CH=4*1048576,parts=[];let got=0,total=0;
+    for(;;){const end=got+CH-1;let buf=null,err;
+      for(let t=0;t<5&&!buf;t++){try{const r=await fetch(url,{headers:{Range:`bytes=${got}-${end}`},cache:"no-store"});
+          if(r.status===200){buf=new Uint8Array(await r.arrayBuffer());total=buf.length;parts.push(buf);got=total;break}
+          if(r.status!==206)throw new Error("HTTP "+r.status);
+          total=+((r.headers.get("Content-Range")||"").split("/")[1])||total;buf=new Uint8Array(await r.arrayBuffer())}
+        catch(x){err=x;await new Promise(z=>setTimeout(z,1500*(t+1)))}}
+      if(!buf)throw err||new Error("stopped");
+      if(total&&got>=total)break; // full file came in one go
+      parts.push(buf);got+=buf.length;if(total)b.textContent="Downloading… "+Math.round(got/total*100)+"%";
+      if(!buf.length||(total&&got>=total))break}
     const f=new File(parts,name,{type:"video/mp4"});dlReady[v.id]=f;b.disabled=false;
     const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
     if(ios&&navigator.canShare&&navigator.canShare({files:[f]})){b.textContent="Tap to save video";b.classList.add("pulse");toast("Ready. Tap “Tap to save video”, then Save Video.")}
@@ -1550,7 +1559,7 @@ async function dlVideo(b,v){if(!v||!v.storage_path)return;
     if(!url){toast("This video file isn’t available to download yet. Please message us.",true);return}
     // fallback: the browser's own download
     const sep=url.includes("?")?"&":"?";const href=isR2(v.storage_path)?url+sep+"dl="+encodeURIComponent(name.replace(/\.mp4$/,"")):url;
-    toast("Opening the video. Use Save / Download there.");if(standalone)window.open(href,"_blank");else location.href=href}}
+    toast("Opening the video. Use Save / Download there. ("+String(e&&e.message||e).slice(0,60)+")");if(standalone)window.open(href,"_blank");else location.href=href}}
 async function r2Sign(keys){keys=[...new Set(keys.filter(isR2).map(k=>k.slice(3)))];if(!keys.length)return{};
   try{const r=await fetch(R2+"/sign",{method:"POST",headers:{Authorization:"Bearer "+await r2Token(),"Content-Type":"application/json"},body:JSON.stringify({keys})});const j=await r.json();return j.urls||{}}catch(e){return{}}}
 async function r2Delete(paths){const keys=paths.filter(isR2).map(k=>k.slice(3));if(!keys.length)return;
