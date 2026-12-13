@@ -1007,8 +1007,7 @@ async function boot(){
   $("#authView").hidden=true;$("#appView").hidden=false;if(pushOK()&&Notification.permission==="granted")pushSave();$("#appView").classList.toggle("client",!isAdmin());
   $("#meAv").textContent=$("#topAv").textContent=initials(me.name);$("#meName").textContent=me.name||me.email;$("#meRole").textContent=isAdmin()?"Admin":"Client";
   view=isAdmin()?"overview":"home";
-  {const y=new URLSearchParams(location.search).get("yt");if(y){history.replaceState(null,"",location.pathname);setTimeout(()=>toast(y==="connected"?"✓ YouTube connected. Tap Send to YouTube Studio again.":y==="cancelled"?"YouTube connection cancelled":"Couldn’t connect YouTube. Try again.",y!=="connected"),900)}}
-  const hadWatch=new URLSearchParams(location.search).has("watch")||(()=>{try{return !!sessionStorage.getItem("rr-watch")}catch(e){return false}})();await load();render();hideSplash();openDeepLink();
+    const hadWatch=new URLSearchParams(location.search).has("watch")||(()=>{try{return !!sessionStorage.getItem("rr-watch")}catch(e){return false}})();await load();render();hideSplash();openDeepLink();
   if(!isAdmin()){try{if(!localStorage.getItem("rr-welcome")){localStorage.setItem("rr-welcome","1");if(!hadWatch)setTimeout(welcomeSheet,700)}}catch(e){}}
   if(!channel)channel=sb.channel("live").on("postgres_changes",{event:"*",schema:"public"},()=>{clearTimeout(boot._t);boot._t=setTimeout(async()=>{await load();render(true)},300)}).subscribe();
   if(!standalone&&!dismissed&&(deferred||ios)){$("#installBar").hidden=false;document.body.classList.add("has-install")}
@@ -1071,26 +1070,42 @@ async function filesSheet(){
         else if(f.t==="mark")await sb.from("corrections").update({mark_path:null}).eq("id",f.id)}
       closeSheet();await load();render();toast(`Deleted ${s.length} file${s.length>1?"s":""} ✓`)}
     catch(e){g.disabled=false;g.textContent="Delete";$("#fmMsg").textContent="Couldn’t delete: "+(e.message||e)}}}
-function ytRow(v){if(isAdmin()&&!v.youtube_id)return"";
-  if(v.youtube_id)return `<a class="prow ytdone" href="https://studio.youtube.com/video/${esc(v.youtube_id)}/edit" target="_blank" rel="noopener"><span class="pi red"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.2 12z"/></svg></span><span class="pt"><b>In YouTube Studio</b><small>Private draft · tap to open and publish</small></span><span class="chev">↗</span></a>`;
-  if(!v.storage_path)return"";
-  return `<button class="prow" data-yt="${v.id}"><span class="pi red"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.2 12z"/></svg></span><span class="pt"><b>Send to YouTube Studio</b><small>Uploads with your title, description & tags</small></span><span class="chev">›</span></button>`}
-async function ytStatus(){try{const r=await fetch(R2+"/yt/status",{headers:{Authorization:"Bearer "+await r2Token()}});return r.ok?await r.json():{connected:false}}catch(e){return{connected:false}}}
-async function ytConnect(){const t=await r2Token();location.href=R2+"/yt/start?t="+encodeURIComponent(t)}
-async function ytSend(v){const st=await ytStatus();
-  if(!st.connected){openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Connect YouTube</h2><div class="rc-sub">One time only</div></div><button type="button" class="iconx" id="ycX" aria-label="Close">✕</button></div>
-      <p style="margin:0">Sign in with the Google account that owns your channel. Review Room can then put approved videos into your YouTube Studio as <b>private drafts</b>. Nothing goes public until you publish it.</p>
-      <div class="tip">${PI.check}<span>Google may say the app isn’t verified yet. Tap <b>Advanced → Go to Review Room</b> to continue.</span></div>
-      <button class="btn primary lg" id="ycGo"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.2 12z"/></svg> Connect YouTube</button>`,()=>{$("#ycX").onclick=closeSheet;$("#ycGo").onclick=ytConnect});return}
-  openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Send to YouTube Studio</h2><div class="rc-sub">Channel: ${esc(st.channel||"your channel")}</div></div><button type="button" class="iconx" id="ysX" aria-label="Close">✕</button></div>
-    <div class="shcard"><div class="shprev">${esc([v.post_title||(v.title_options||[])[0]||v.title,v.post_desc,v.post_hashtags,v.post_tags&&"Tags: "+v.post_tags].filter(Boolean).join("\n\n"))}</div></div>
-    <p class="small muted" style="margin:0">It arrives as a <b>private draft</b>. Open YouTube Studio to check it and press Publish (or schedule it).</p>
-    <button class="btn primary lg" id="ysGo"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.2 12z"/></svg><span>Send to YouTube Studio</span></button><div class="msg" id="ysMsg"></div>`,
-  ()=>{$("#ysX").onclick=closeSheet;$("#ysGo").onclick=async()=>{const b=$("#ysGo"),lb=b.querySelector("span");b.disabled=true;lb.textContent="Uploading… (keep this open, about a minute)";$("#ysMsg").textContent="";
-    try{const r=await fetch(R2+"/yt/upload",{method:"POST",headers:{Authorization:"Bearer "+await r2Token(),"Content-Type":"application/json"},body:JSON.stringify({video:v.id})});const j=await r.json();
-      if(!r.ok){if(j.error==="connect"){closeSheet();setTimeout(()=>ytSend(v),300);return}throw new Error(j.error||"Upload failed")}
-      closeSheet();await load();render();toast("✓ In your YouTube Studio as a private draft");setTimeout(()=>window.open(j.studio,"_blank","noopener"),400)}
-    catch(e){b.disabled=false;lb.textContent="Try again";$("#ysMsg").textContent=e.message}}})}
+function ytRow(v){if(isAdmin()||!v.storage_path)return"";
+  return `<button class="prow" data-yt="${v.id}"><span class="pi red"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.2 12z"/></svg></span><span class="pt"><b>Post to YouTube</b><small>Easy step-by-step guide · about 1 minute</small></span><span class="chev">›</span></button>`}
+// step-by-step guide: the client posts from their own YouTube app (no connection to Review Room needed)
+function ytGuide(v){
+  const title=(v.post_title||(v.title_options&&v.title_options[0])||v.title||"").slice(0,100);
+  const desc=[v.post_desc,v.post_hashtags].filter(x=>x&&x.trim()).join("\n\n");
+  const when=v.post_at?new Date(v.post_at).toLocaleString([], {weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):"";
+  const steps=[
+    {t:"Get the video",d:"Saves the final video to your phone.",b:"Get video",k:"dl"},
+    {t:"Copy the title",d:title?`“${esc(title)}”`:"Type your own title in YouTube.",b:title?"Copy title":"",k:"title"},
+    {t:"Open YouTube",d:"Choose <b>YouTube</b> from the list. If you don’t see it, open the YouTube app, tap <b>＋</b>, then pick this video.",b:"Open YouTube",k:"share"},
+    {t:"Paste the title",d:"In YouTube, press and hold <b>Create a title</b>, then tap <b>Paste</b>.",k:"pastet"},
+    {t:"Copy the description",d:desc?"Come back here, tap below, then in YouTube press and hold <b>Add description</b> → <b>Paste</b>.":"Add a description in YouTube if you like.",b:desc?"Copy description":"",k:"desc"},
+    {t:"Choose when it goes live",d:when?`Tap <b>Visibility</b> → <b>Schedule</b> and pick <b>${esc(when)}</b>. Or choose <b>Public</b> to post now.`:"Tap <b>Visibility</b> → <b>Public</b> to post now, or <b>Schedule</b> to pick a date and time.",k:"vis"},
+    {t:"Tap Upload",d:"That’s it, your video is on YouTube 🎉",k:"up"}];
+  const done=new Set();
+  const draw=()=>{const cur=steps.findIndex((x,i)=>!done.has(i));
+    $("#ygList").innerHTML=steps.map((x,i)=>`<div class="ygs ${done.has(i)?"ok":""} ${i===cur?"cur":""}"><span class="ygn">${done.has(i)?"✓":i+1}</span><div class="ygt"><b>${x.t}</b><div class="small muted">${x.d}</div>
+      ${i===cur?`<div class="ygb">${x.b?`<button class="btn primary sm" data-yg="${i}">${x.b}</button>`:""}<button class="btn ghost sm" data-ygdone="${i}">${x.b?"Skip":"Done"}</button></div>`:""}</div></div>`).join("");
+    $("#ygBar").style.width=Math.round(done.size/steps.length*100)+"%";
+    $("#ygList").querySelectorAll("[data-ygdone]").forEach(b=>b.onclick=()=>{done.add(+b.dataset.ygdone);draw()});
+    $("#ygList").querySelectorAll("[data-yg]").forEach(b=>b.onclick=()=>act(+b.dataset.yg,b))};
+  const copy=async(txt,msg)=>{try{await navigator.clipboard.writeText(txt);toast(msg)}catch(e){prompt("Copy this:",txt)}};
+  const act=async(i,b)=>{const k=steps[i].k;
+    if(k==="dl"){if(dlReady[v.id]){done.add(i);draw();return}await dlVideo(b,v);if(dlReady[v.id]){done.add(i);draw()}return}
+    if(k==="title"){await copy(title,"Title copied ✓");done.add(i);draw();return}
+    if(k==="desc"){await copy(desc,"Description copied ✓");done.add(i);draw();return}
+    if(k==="share"){const f=dlReady[v.id];
+      if(f&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});done.add(i);draw()}catch(e){if(e.name!=="AbortError")toast("Open the YouTube app, tap ＋ and pick the video.",true)}}
+      else{toast("Open the YouTube app, tap ＋, then pick the video you saved.");done.add(i);draw()}}};
+  openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Post to YouTube</h2><div class="rc-sub">Follow the steps · about 1 minute</div></div><button type="button" class="iconx" id="ygX" aria-label="Close">✕</button></div>
+    <div class="ygprog"><i id="ygBar"></i></div><div id="ygList"></div>
+    <style>.ygprog{height:6px;border-radius:3px;background:var(--line,#8883);overflow:hidden;margin:4px 0 14px}.ygprog i{display:block;height:100%;width:0;background:#ff3b30;transition:width .3s}
+    .ygs{display:flex;gap:12px;padding:10px 0;opacity:.55}.ygs.cur,.ygs.ok{opacity:1}.ygn{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--line,#8883)}
+    .ygs.cur .ygn{background:#ff3b30;color:#fff}.ygs.ok .ygn{background:#34c759;color:#fff}.ygt{flex:1;min-width:0}.ygb{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}</style>`,
+  ()=>{$("#ygX").onclick=closeSheet;draw()})}
 async function moveOld(){
   const vs=(await sb.from("videos").select("id,storage_path,alt_storage_path")).data||[],vv=(await sb.from("video_versions").select("id,storage_path")).data||[];
   const old=p=>p&&!p.startsWith("r2:")&&!/^https?:/.test(p);const paths=[...new Set([...vs.flatMap(v=>[v.storage_path,v.alt_storage_path]),...vv.map(v=>v.storage_path)].filter(old))];
@@ -1354,10 +1369,9 @@ function accountSheet(){
    ${standalone?"":`<div class="card" style="padding:14px"><b>Use it like an app</b><p class="small muted" style="margin:6px 0 0">iPhone: open this site in Safari, tap ⋯ (bottom right) → Share → “Add to Home Screen”.<br>Android: tap “Install”, or the browser menu → “Install app”.<br>You’ll stay signed in on this device.</p></div>`}
    <details class="card" style="padding:14px"><summary style="font-weight:600;cursor:pointer">Change password</summary>
      <div style="display:grid;gap:10px;margin-top:12px"><input class="input" id="np1" type="password" autocomplete="new-password" placeholder="New password (6+ characters)"><input class="input" id="np2" type="password" autocomplete="new-password" placeholder="Type it again"><button class="btn primary" id="npGo">Save new password</button><div class="msg" id="npMsg"></div></div></details>
-   ${isAdmin()?"":`<div class="card" style="padding:14px;display:flex;align-items:center;gap:12px"><span class="pi red"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9L15.2 12z"/></svg></span><div style="flex:1;min-width:0"><b>YouTube</b><div class="small muted" id="ytAcc">Checking…</div></div><button class="btn sm" id="ytAccBtn" hidden></button></div>`}
+   
    <button class="btn lg block" id="sOut">Sign out</button>`,()=>{$("#sOut").onclick=signOut;
-     if($("#ytAcc"))ytStatus().then(st=>{const b=$("#ytAccBtn");$("#ytAcc").textContent=st.connected?"Connected: "+(st.channel||"your channel"):"Not connected";b.hidden=false;b.textContent=st.connected?"Disconnect":"Connect";
-       b.onclick=async()=>{if(!st.connected)return ytConnect();b.disabled=true;await fetch(R2+"/yt/disconnect",{method:"POST",headers:{Authorization:"Bearer "+await r2Token()}});$("#ytAcc").textContent="Not connected";b.textContent="Connect";b.disabled=false;st.connected=false;toast("YouTube disconnected")}});$("#aX").onclick=closeSheet;
+     $("#aX").onclick=closeSheet;
      $("#npGo").onclick=async()=>{const a=$("#np1").value,b=$("#np2").value,m=$("#npMsg");m.className="msg";if(a.length<6){m.textContent="Use at least 6 characters.";return}if(a!==b){m.textContent="The passwords don’t match.";return}
        $("#npGo").disabled=true;const {error}=await sb.auth.updateUser({password:a});$("#npGo").disabled=false;if(error){m.textContent=error.message;return}m.className="msg good";m.textContent="Password changed ✓";$("#np1").value=$("#np2").value=""}});
 }
@@ -1622,7 +1636,7 @@ function wire(){
     const o=versions.find(x=>x.video_id===id&&x.version===ver);
     if(o&&ver!==v.version&&!vurls[o.id]){render();if(o.storage_path&&isR2(o.storage_path)){const m=await r2Sign([o.storage_path]);if(m[o.storage_path.slice(3)])vurls[o.id]=m[o.storage_path.slice(3)]}else if(o.storage_path){const {data}=await sb.storage.from("videos").createSignedUrl(o.storage_path,60*60*6);if(data)vurls[o.id]=data.signedUrl}else if(o.link&&/^https:/i.test(o.link)){window.open(o.link,"_blank","noopener")}}
     render()});
-  on("[data-yt]",b=>ytSend(videos.find(x=>x.id===b.dataset.yt)));
+  on("[data-yt]",b=>ytGuide(videos.find(x=>x.id===b.dataset.yt)));
   on("[data-msgedit]",b=>{const v=videos.find(x=>x.id===b.dataset.msgedit);
     openSheet(`<div class="rc-head"><div style="min-width:0"><h2>Edit message</h2><div class="rc-sub">${esc(v.title||"")}</div></div><button type="button" class="iconx" id="meX" aria-label="Close">✕</button></div>
       <textarea class="input" id="meT" rows="5">${esc(v.message||"")}</textarea>
