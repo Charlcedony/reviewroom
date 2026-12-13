@@ -1583,18 +1583,17 @@ async function dlVideo(b,v){if(!v||!v.storage_path)return;
     if(isR2(v.storage_path)){const m=await r2Sign([v.storage_path]);url=m[v.storage_path.slice(3)]}
     else{const {data}=await sb.storage.from("videos").createSignedUrl(v.storage_path,600);url=data&&data.signedUrl}
     if(!url)throw new Error("no link");
-    // download in 4 MB pieces; each piece retries up to 5 times, so a brief signal drop doesn't break it
-    const CH=4*1048576,parts=[];let got=0,total=0;
-    for(;;){const end=got+CH-1;let buf=null,err;
-      for(let t=0;t<5&&!buf;t++){try{const r=await fetch(url,{headers:{Range:`bytes=${got}-${end}`},cache:"no-store"});
-          if(r.status===200){buf=new Uint8Array(await r.arrayBuffer());total=buf.length;parts.push(buf);got=total;break}
-          if(r.status!==206)throw new Error("HTTP "+r.status);
-          total=+((r.headers.get("Content-Range")||"").split("/")[1])||total;buf=new Uint8Array(await r.arrayBuffer())}
-        catch(x){err=x;await new Promise(z=>setTimeout(z,1500*(t+1)))}}
-      if(!buf)throw err||new Error("stopped");
-      if(total&&got>=total)break; // full file came in one go
-      parts.push(buf);got+=buf.length;if(total)b.textContent="Downloading… "+Math.round(got/total*100)+"%";
-      if(!buf.length||(total&&got>=total))break}
+    // download in 8 MB pieces, 4 at a time (much faster); each piece retries up to 6 times, so a brief signal drop doesn't break it
+    const CH=8*1048576,PAR=4;
+    const piece=async(s,e)=>{let err;for(let t=0;t<6;t++){try{const r=await fetch(url,{headers:{Range:`bytes=${s}-${e}`},cache:"no-store"});
+        if(r.status!==206&&r.status!==200)throw new Error("HTTP "+r.status);const buf=new Uint8Array(await r.arrayBuffer());
+        return{r,buf}}catch(x){err=x;await new Promise(z=>setTimeout(z,1000*(t+1)))}}throw err||new Error("stopped")};
+    const first=await piece(0,CH-1);let parts=[first.buf],total=0;
+    if(first.r.status===206){total=+((first.r.headers.get("Content-Range")||"").split("/")[1])||0}
+    if(total>first.buf.length){const n=Math.ceil(total/CH);parts=new Array(n);parts[0]=first.buf;let got=first.buf.length,next=1;
+      b.textContent="Downloading… "+Math.round(got/total*100)+"%";
+      await Promise.all(Array.from({length:Math.min(PAR,n-1)},async()=>{while(next<n){const k=next++;const s=k*CH,e=Math.min(total,s+CH)-1;
+        const {buf}=await piece(s,e);if(buf.length!==e-s+1)throw new Error("incomplete piece");parts[k]=buf;got+=buf.length;b.textContent="Downloading… "+Math.round(got/total*100)+"%"}}))}
     const f=new File(parts,name,{type:"video/mp4"});dlReady[v.id]=f;b.disabled=false;
     const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
     if(ios&&navigator.canShare&&navigator.canShare({files:[f]})){b.textContent="Tap to save video";b.classList.add("pulse");toast("Ready. Tap “Tap to save video”, then Save Video.")}
